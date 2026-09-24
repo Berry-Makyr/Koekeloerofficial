@@ -1,42 +1,114 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { jwtVerify } from 'jose';
 
-const CUSTOMER_JWT_SECRET = new TextEncoder().encode(
-  process.env.JWT_SECRET || 'koekeloer_production_secret_key_change_in_env_2026'
+function encodeSecret(envName: string, fallbackDev: string): Uint8Array {
+  const isProd = process.env.NODE_ENV === 'production';
+  const value = (process.env[envName] || process.env.JWT_SECRET || '').trim();
+  if (isProd && (!value || value.length < 32)) {
+    throw new Error(`[security] ${envName} (or JWT_SECRET) must be set in production`);
+  }
+  return new TextEncoder().encode(value || fallbackDev);
+}
+
+const CUSTOMER_JWT_SECRET = encodeSecret(
+  'JWT_SECRET',
+  'koekeloer_customer_dev_only_secret_change_me'
 );
 
-const ADMIN_JWT_SECRET = new TextEncoder().encode(
-  process.env.ADMIN_JWT_SECRET || process.env.JWT_SECRET || 'koekeloer_admin_secure_secret_key_2026'
+const ADMIN_JWT_SECRET = encodeSecret(
+  'ADMIN_JWT_SECRET',
+  'koekeloer_admin_dev_only_secret_change_me'
 );
+
+function withAdminSecurityHeaders(response: NextResponse) {
+  response.headers.set('X-Content-Type-Options', 'nosniff');
+  response.headers.set('X-Frame-Options', 'DENY');
+  response.headers.set('Referrer-Policy', 'no-referrer');
+  response.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  response.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  return response;
+}
+
+async function requireAdminJwt(req: NextRequest): Promise<NextResponse | null> {
+  const adminToken = req.cookies.get('kkl_admin_session')?.value;
+  if (!adminToken) {
+    return withAdminSecurityHeaders(
+      NextResponse.json({ error: 'Admin authentication required' }, { status: 401 })
+    );
+  }
+  try {
+    const { payload } = await jwtVerify(adminToken, ADMIN_JWT_SECRET);
+    const role = (payload.role as string) || '';
+    if (role !== 'STAFF' && role !== 'ADMIN' && role !== 'SUPER_ADMIN') {
+      return withAdminSecurityHeaders(
+        NextResponse.json({ error: 'Insufficient permissions' }, { status: 403 })
+      );
+    }
+  } catch {
+    return withAdminSecurityHeaders(
+      NextResponse.json({ error: 'Session expired' }, { status: 401 })
+    );
+  }
+  return null;
+}
+
+function isLegacyAdminMutation(pathname: string, method: string): boolean {
+  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return false;
+  if (pathname === '/api/inventory/adjust') return true;
+  if (pathname === '/api/categories' && method === 'POST') return true;
+  if (pathname === '/api/products' && method === 'POST') return true;
+  if (pathname.startsWith('/api/products/') && (method === 'PUT' || method === 'DELETE' || method === 'PATCH')) {
+    return true;
+  }
+  return false;
+}
 
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
+  const method = req.method.toUpperCase();
+
+  // Legacy write routes outside /api/admin — still require admin JWT at the edge
+  if (isLegacyAdminMutation(pathname, method)) {
+    const denied = await requireAdminJwt(req);
+    if (denied) return denied;
+    return withAdminSecurityHeaders(NextResponse.next());
+  }
+
+  // Protect admin API except login + logout (logout must clear cookies even if expired)
+  if (
+    pathname.startsWith('/api/admin') &&
+    pathname !== '/api/admin/auth/login' &&
+    pathname !== '/api/admin/auth/logout'
+  ) {
+    const denied = await requireAdminJwt(req);
+    if (denied) return denied;
+    return withAdminSecurityHeaders(NextResponse.next());
+  }
 
   // 1. Admin Routes (/admin, /admin/*)
   if (pathname.startsWith('/admin')) {
-    // Allow public access to the dedicated admin login page
     if (pathname === '/admin/login') {
       const adminToken = req.cookies.get('kkl_admin_session')?.value;
       if (adminToken) {
         try {
           await jwtVerify(adminToken, ADMIN_JWT_SECRET);
-          // If already authenticated as admin, redirect to admin dashboard
-          return NextResponse.redirect(new URL('/admin', req.url));
+          return withAdminSecurityHeaders(
+            NextResponse.redirect(new URL('/admin', req.url))
+          );
         } catch {
           // Invalid token, allow viewing login page
         }
       }
-      return NextResponse.next();
+      return withAdminSecurityHeaders(NextResponse.next());
     }
 
-    // Protected Admin Routes: Check dedicated kkl_admin_session cookie
     const adminToken = req.cookies.get('kkl_admin_session')?.value;
 
     if (!adminToken) {
       const adminLoginUrl = new URL('/admin/login', req.url);
       adminLoginUrl.searchParams.set('redirect', pathname);
       adminLoginUrl.searchParams.set('error', 'admin_auth_required');
-      return NextResponse.redirect(adminLoginUrl);
+      return withAdminSecurityHeaders(NextResponse.redirect(adminLoginUrl));
     }
 
     try {
@@ -46,20 +118,25 @@ export async function middleware(req: NextRequest) {
       if (role !== 'STAFF' && role !== 'ADMIN' && role !== 'SUPER_ADMIN') {
         const adminLoginUrl = new URL('/admin/login', req.url);
         adminLoginUrl.searchParams.set('error', 'insufficient_permissions');
-        return NextResponse.redirect(adminLoginUrl);
+        return withAdminSecurityHeaders(NextResponse.redirect(adminLoginUrl));
       }
     } catch {
       const adminLoginUrl = new URL('/admin/login', req.url);
       adminLoginUrl.searchParams.set('redirect', pathname);
       adminLoginUrl.searchParams.set('error', 'session_expired');
-      return NextResponse.redirect(adminLoginUrl);
+      return withAdminSecurityHeaders(NextResponse.redirect(adminLoginUrl));
     }
 
-    return NextResponse.next();
+    return withAdminSecurityHeaders(NextResponse.next());
   }
 
   // 2. Customer Account Routes (/account, /account/*)
   if (pathname.startsWith('/account')) {
+    // Password recovery must work without a session. Logged-in visitors can still open these pages.
+    if (pathname === '/account/forgot-password' || pathname === '/account/reset-password') {
+      return NextResponse.next();
+    }
+
     if (pathname === '/account/login') {
       const customerToken = req.cookies.get('kkl_session')?.value;
       if (customerToken) {
@@ -73,7 +150,6 @@ export async function middleware(req: NextRequest) {
       return NextResponse.next();
     }
 
-    // Protected Customer Account: Check kkl_session
     const customerToken = req.cookies.get('kkl_session')?.value;
     if (!customerToken) {
       const loginUrl = new URL('/account/login', req.url);
@@ -97,5 +173,13 @@ export async function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/admin/:path*', '/account/:path*'],
+  matcher: [
+    '/admin/:path*',
+    '/account/:path*',
+    '/api/admin/:path*',
+    '/api/products',
+    '/api/products/:path*',
+    '/api/categories',
+    '/api/inventory/:path*',
+  ],
 };

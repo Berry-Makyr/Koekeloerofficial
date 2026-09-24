@@ -3,6 +3,7 @@ import prisma from '@/lib/prisma';
 import { requireAuth } from '@/lib/auth';
 import { AddressSchema } from '@/lib/validators';
 import { createAuditLog } from '@/lib/audit';
+import { assertSameOriginMutation } from '@/lib/safe-url';
 
 export async function GET() {
   try {
@@ -27,6 +28,9 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
+    if (!assertSameOriginMutation(req)) {
+      return NextResponse.json({ error: 'Invalid request origin' }, { status: 403 });
+    }
     const user = await requireAuth();
     const body = await req.json();
     const validatedData = AddressSchema.parse(body);
@@ -64,14 +68,9 @@ export async function POST(req: NextRequest) {
         entityType: 'Address',
         entityId: address.id,
       });
-    } catch {
-      // Fallback address object
-      address = {
-        id: `addr_${Date.now()}`,
-        userId: user.id,
-        ...validatedData,
-        createdAt: new Date(),
-      };
+    } catch (dbError) {
+      console.error('Error creating address:', dbError);
+      return NextResponse.json({ error: 'Failed to create address' }, { status: 500 });
     }
 
     return NextResponse.json({ address }, { status: 201 });
