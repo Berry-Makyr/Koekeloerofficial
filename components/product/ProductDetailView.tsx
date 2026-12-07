@@ -133,7 +133,7 @@ export default function ProductDetailView({
               <img
                 src={product.images[selectedImage] || product.images[0]}
                 alt={product.name}
-                className="w-full h-full object-cover"
+                className="theme-product-photo"
               />
 
               {/* Badges */}
@@ -185,12 +185,12 @@ export default function ProductDetailView({
                     key={idx}
                     onClick={() => setSelectedImage(idx)}
                     className={cn(
-                      "aspect-square rounded-xl overflow-hidden border-2 transition",
+                      "aspect-square rounded-xl overflow-hidden border-2 transition bg-sand-100",
                       selectedImage === idx ? "border-coastal-800 shadow-sm" : "border-sand-200 opacity-70 hover:opacity-100"
                     )}
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={img} alt={`${product.name} angle`} className="w-full h-full object-cover" />
+                    <img src={img} alt={`${product.name} angle`} className="theme-product-photo theme-product-photo--thumb" />
                   </button>
                 ))}
               </div>

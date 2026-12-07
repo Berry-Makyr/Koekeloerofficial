@@ -69,8 +69,8 @@ export default function ProductCard({ product }: ProductCardProps) {
             src={product.images[0]}
             alt={product.name}
             className={cn(
-              "w-full h-full object-cover object-center transition-all duration-700 ease-out",
-              isHovered && product.images[1] ? "opacity-0 scale-105" : "opacity-100 scale-100"
+              "theme-product-photo transition-opacity duration-700 ease-out",
+              isHovered && product.images[1] ? "opacity-0" : "opacity-100"
             )}
           />
           {product.images[1] && (
@@ -79,8 +79,8 @@ export default function ProductCard({ product }: ProductCardProps) {
               src={product.images[1]}
               alt={`${product.name} alternate view`}
               className={cn(
-                "absolute inset-0 w-full h-full object-cover object-center transition-all duration-700 ease-out",
-                isHovered ? "opacity-100 scale-105" : "opacity-0 scale-100"
+                "theme-product-photo absolute inset-0 transition-opacity duration-700 ease-out",
+                isHovered ? "opacity-100" : "opacity-0"
               )}
             />
           )}

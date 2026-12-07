@@ -84,7 +84,7 @@ export default function QuickViewModal() {
             <img
               src={quickViewProduct.images[selectedImage] || quickViewProduct.images[0]}
               alt={quickViewProduct.name}
-              className="w-full h-full object-cover"
+              className="theme-product-photo"
             />
             {quickViewProduct.badges && quickViewProduct.badges.length > 0 && (
               <div className="absolute top-3 left-3 flex flex-col gap-1.5">
@@ -113,11 +113,11 @@ export default function QuickViewModal() {
                   onClick={() => setSelectedImage(idx)}
                   className={cn(
                     "w-16 h-16 rounded-lg overflow-hidden border-2 flex-shrink-0 transition",
-                    selectedImage === idx ? "border-coastal-700 scale-105" : "border-sand-200 opacity-70 hover:opacity-100"
+                    selectedImage === idx ? "border-coastal-700" : "border-sand-200 opacity-70 hover:opacity-100"
                   )}
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={img} alt="Thumbnail" className="w-full h-full object-cover" />
+                  <img src={img} alt="Thumbnail" className="theme-product-photo theme-product-photo--thumb" />
                 </button>
               ))}
             </div>

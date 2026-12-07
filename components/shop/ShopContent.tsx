@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import ProductCard from '@/components/product/ProductCard';
 import { useShop } from '@/context/ShopContext';
+import { compareShopProducts } from '@/lib/shop-order';
 import { formatZAR, cn } from '@/lib/utils';
 import { resolveCategorySlug } from '@/lib/category-aliases';
 
@@ -45,6 +46,8 @@ export default function ShopContent() {
     setSearchQuery(searchParams.get('search') || '');
     setSelectedFilter(searchParams.get('filter') || 'all');
   }, [searchParams]);
+
+  const categoryOrder = useMemo(() => categories.map((category) => category.slug), [categories]);
 
   // Filter & Sort Logic
   const filteredProducts = useMemo(() => {
@@ -78,14 +81,8 @@ export default function ShopContent() {
       if (selectedBadge !== 'all' && !p.badges?.includes(selectedBadge as any)) return false;
 
       return true;
-    }).sort((a, b) => {
-      if (sortBy === 'price-asc') return a.price - b.price;
-      if (sortBy === 'price-desc') return b.price - a.price;
-      if (sortBy === 'rating') return b.rating - a.rating;
-      if (sortBy === 'newest') return (b.isNewArrival ? 1 : 0) - (a.isNewArrival ? 1 : 0);
-      return (b.isFeatured ? 1 : 0) - (a.isFeatured ? 1 : 0);
-    });
-  }, [selectedCategory, searchQuery, selectedFilter, priceRange, onlyInStock, selectedBadge, sortBy, wishlist]);
+    }).sort((a, b) => compareShopProducts(a, b, sortBy, categoryOrder));
+  }, [selectedCategory, searchQuery, selectedFilter, priceRange, onlyInStock, selectedBadge, sortBy, wishlist, categoryOrder]);
 
   const handleResetFilters = () => {
     setSelectedCategory('all');
@@ -210,7 +207,7 @@ export default function ShopContent() {
                 onChange={(e) => setSortBy(e.target.value)}
                 className="bg-sand-50 border border-sand-300 text-driftwood-900 text-xs rounded-xl px-3 py-2 font-medium focus:outline-none focus:border-coastal-700"
               >
-                <option value="featured">Featured / Curated</option>
+                <option value="featured">Type & size</option>
                 <option value="price-asc">Price: Low to High</option>
                 <option value="price-desc">Price: High to Low</option>
                 <option value="rating">Highest Rated</option>
