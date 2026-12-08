@@ -1,6 +1,6 @@
 # Keep deploy uploads tiny — large local archives never ship
 archive/
-Export/
+/Export/
 scripts/seed-user-products-result.json
 scripts/cleanup-deployments-result.json
 
