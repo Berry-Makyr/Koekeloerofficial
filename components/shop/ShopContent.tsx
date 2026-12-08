@@ -19,6 +19,7 @@ import { useShop } from '@/context/ShopContext';
 import { compareShopProducts } from '@/lib/shop-order';
 import { formatZAR, cn } from '@/lib/utils';
 import { resolveCategorySlug } from '@/lib/category-aliases';
+import { subcategoriesInUse } from '@/data/subcategories';
 
 export default function ShopContent() {
   const router = useRouter();
@@ -27,10 +28,12 @@ export default function ShopContent() {
 
   // Read initial query params
   const categoryParam = resolveCategorySlug(searchParams.get('category') || 'all');
+  const subParam = searchParams.get('sub') || '';
   const searchParam = searchParams.get('search') || '';
   const filterParam = searchParams.get('filter') || 'all';
 
   const [selectedCategory, setSelectedCategory] = useState<string>(categoryParam);
+  const [selectedSub, setSelectedSub] = useState<string>(subParam);
   const [searchQuery, setSearchQuery] = useState<string>(searchParam);
   const [selectedFilter, setSelectedFilter] = useState<string>(filterParam);
   const [sortBy, setSortBy] = useState<string>('featured');
@@ -43,6 +46,7 @@ export default function ShopContent() {
   // Sync params when URL changes
   useEffect(() => {
     setSelectedCategory(resolveCategorySlug(searchParams.get('category') || 'all'));
+    setSelectedSub(searchParams.get('sub') || '');
     setSearchQuery(searchParams.get('search') || '');
     setSelectedFilter(searchParams.get('filter') || 'all');
   }, [searchParams]);
@@ -54,6 +58,9 @@ export default function ShopContent() {
     return products.filter((p) => {
       // Category filter
       if (selectedCategory !== 'all' && p.categorySlug !== selectedCategory) {
+        return false;
+      }
+      if (selectedSub && p.subcategorySlug !== selectedSub) {
         return false;
       }
 
@@ -82,10 +89,11 @@ export default function ShopContent() {
 
       return true;
     }).sort((a, b) => compareShopProducts(a, b, sortBy, categoryOrder));
-  }, [selectedCategory, searchQuery, selectedFilter, priceRange, onlyInStock, selectedBadge, sortBy, wishlist, categoryOrder]);
+  }, [products, selectedCategory, selectedSub, searchQuery, selectedFilter, priceRange, onlyInStock, selectedBadge, sortBy, wishlist, categoryOrder]);
 
   const handleResetFilters = () => {
     setSelectedCategory('all');
+    setSelectedSub('');
     setSearchQuery('');
     setSelectedFilter('all');
     setPriceRange(10000);
@@ -97,6 +105,7 @@ export default function ShopContent() {
 
   const activeFiltersCount = 
     (selectedCategory !== 'all' ? 1 : 0) +
+    (selectedSub ? 1 : 0) +
     (searchQuery ? 1 : 0) +
     (selectedFilter !== 'all' ? 1 : 0) +
     (priceRange < 10000 ? 1 : 0) +
@@ -306,7 +315,10 @@ export default function ShopContent() {
               <ul className="space-y-1.5 text-xs">
                 <li>
                   <button
-                    onClick={() => setSelectedCategory('all')}
+                    onClick={() => {
+                      setSelectedCategory('all');
+                      setSelectedSub('');
+                    }}
                     className={cn(
                       "w-full flex items-center justify-between px-3 py-2 rounded-lg font-semibold transition text-left",
                       selectedCategory === 'all'
@@ -320,10 +332,14 @@ export default function ShopContent() {
                 </li>
                 {categories.map((cat) => {
                   const count = products.filter(p => p.categorySlug === cat.slug).length;
+                  const subs = selectedCategory === cat.slug ? subcategoriesInUse(cat.slug, products) : [];
                   return (
                     <li key={cat.id}>
                       <button
-                        onClick={() => setSelectedCategory(cat.slug)}
+                        onClick={() => {
+                          setSelectedCategory(cat.slug);
+                          setSelectedSub('');
+                        }}
                         className={cn(
                           "w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-left",
                           selectedCategory === cat.slug
@@ -334,6 +350,32 @@ export default function ShopContent() {
                         <span className="line-clamp-1">{cat.name}</span>
                         <span className="text-[11px] opacity-75 ml-1">{count}</span>
                       </button>
+                      {subs.length > 0 && (
+                        <ul className="mt-1 mb-2 ml-3 space-y-1 border-l border-sand-200 pl-2">
+                          {subs.map((sub) => {
+                            const subCount = products.filter(
+                              (product) => product.categorySlug === cat.slug && product.subcategorySlug === sub.slug
+                            ).length;
+                            return (
+                              <li key={sub.slug}>
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedSub(sub.slug)}
+                                  className={cn(
+                                    "w-full flex items-center justify-between text-left px-2 py-1 rounded-md text-[11px]",
+                                    selectedSub === sub.slug
+                                      ? "bg-sand-100 text-coastal-900 font-semibold"
+                                      : "text-driftwood-600 hover:text-coastal-800"
+                                  )}
+                                >
+                                  <span>{sub.name}</span>
+                                  <span className="opacity-70">{subCount}</span>
+                                </button>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
                     </li>
                   );
                 })}
@@ -478,7 +520,11 @@ export default function ShopContent() {
                 <h4 className="text-xs font-bold uppercase tracking-wider text-sand-700">Category</h4>
                 <div className="space-y-1">
                   <button
-                    onClick={() => { setSelectedCategory('all'); setMobileFiltersOpen(false); }}
+                    onClick={() => {
+                      setSelectedCategory('all');
+                      setSelectedSub('');
+                      setMobileFiltersOpen(false);
+                    }}
                     className={cn(
                       "w-full text-left px-3 py-2 rounded-lg text-xs font-medium",
                       selectedCategory === 'all' ? "bg-coastal-900 text-white font-semibold" : "text-driftwood-700 hover:bg-sand-100"
@@ -487,16 +533,36 @@ export default function ShopContent() {
                     All Collections
                   </button>
                   {categories.map((c) => (
-                    <button
-                      key={c.id}
-                      onClick={() => { setSelectedCategory(c.slug); setMobileFiltersOpen(false); }}
-                      className={cn(
-                        "w-full text-left px-3 py-2 rounded-lg text-xs font-medium",
-                        selectedCategory === c.slug ? "bg-coastal-900 text-white font-semibold" : "text-driftwood-700 hover:bg-sand-100"
-                      )}
-                    >
-                      {c.name}
-                    </button>
+                    <div key={c.id}>
+                      <button
+                        onClick={() => {
+                          setSelectedCategory(c.slug);
+                          setSelectedSub('');
+                        }}
+                        className={cn(
+                          "w-full text-left px-3 py-2 rounded-lg text-xs font-medium",
+                          selectedCategory === c.slug ? "bg-coastal-900 text-white font-semibold" : "text-driftwood-700 hover:bg-sand-100"
+                        )}
+                      >
+                        {c.name}
+                      </button>
+                      {selectedCategory === c.slug && subcategoriesInUse(c.slug, products).map((sub) => (
+                        <button
+                          key={sub.slug}
+                          type="button"
+                          onClick={() => {
+                            setSelectedSub(sub.slug);
+                            setMobileFiltersOpen(false);
+                          }}
+                          className={cn(
+                            "block w-full text-left pl-6 pr-3 py-1.5 text-xs",
+                            selectedSub === sub.slug ? "text-coastal-900 font-semibold" : "text-driftwood-600"
+                          )}
+                        >
+                          {sub.name}
+                        </button>
+                      ))}
+                    </div>
                   ))}
                 </div>
               </div>

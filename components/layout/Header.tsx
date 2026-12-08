@@ -18,10 +18,11 @@ import {
 } from 'lucide-react';
 import { useShop } from '@/context/ShopContext';
 import { cn } from '@/lib/utils';
+import { subcategoriesInUse } from '@/data/subcategories';
 
 export default function Header() {
   const pathname = usePathname();
-  const { cartCount, wishlist, setIsCartOpen, setIsSearchOpen, categories } = useShop();
+  const { cartCount, wishlist, setIsCartOpen, setIsSearchOpen, categories, products } = useShop();
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
@@ -120,26 +121,43 @@ export default function Header() {
                       View All Products →
                     </Link>
                   </div>
-                  {categories.map((cat) => (
-                    <Link
-                      key={cat.id}
-                      href={`/shop?category=${cat.slug}`}
-                      className="group/item flex items-start gap-3 p-2.5 rounded-lg hover:bg-sand-50 transition"
-                    >
-                      <div className="w-10 h-10 rounded-md overflow-hidden bg-sand-100 flex-shrink-0 border border-sand-200">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={cat.image} alt={cat.name} className="w-full h-full object-cover group-hover/item:scale-105 transition" />
+                  {categories.map((cat) => {
+                    const subs = subcategoriesInUse(cat.slug, products);
+                    return (
+                      <div key={cat.id} className="p-2.5 rounded-lg hover:bg-sand-50">
+                        <Link
+                          href={`/shop?category=${cat.slug}`}
+                          className="group/item flex items-start gap-3"
+                        >
+                          <div className="w-10 h-10 rounded-md overflow-hidden bg-sand-100 flex-shrink-0 border border-sand-200">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={cat.image} alt={cat.name} className="w-full h-full object-cover group-hover/item:scale-105 transition" />
+                          </div>
+                          <div>
+                            <p className="text-sm font-semibold text-driftwood-900 group-hover/item:text-coastal-700 transition">
+                              {cat.name}
+                            </p>
+                            <p className="text-xs text-driftwood-500 line-clamp-1">
+                              {cat.description}
+                            </p>
+                          </div>
+                        </Link>
+                        {subs.length > 0 && (
+                          <div className="mt-2 pl-[52px] flex flex-col gap-1">
+                            {subs.map((sub) => (
+                              <Link
+                                key={sub.slug}
+                                href={`/shop?category=${cat.slug}&sub=${sub.slug}`}
+                                className="text-xs text-driftwood-600 hover:text-coastal-800"
+                              >
+                                {sub.name}
+                              </Link>
+                            ))}
+                          </div>
+                        )}
                       </div>
-                      <div>
-                        <p className="text-sm font-semibold text-driftwood-900 group-hover/item:text-coastal-700 transition">
-                          {cat.name}
-                        </p>
-                        <p className="text-xs text-driftwood-500 line-clamp-1">
-                          {cat.description}
-                        </p>
-                      </div>
-                    </Link>
-                  ))}
+                    );
+                  })}
                   <div className="col-span-2 lg:col-span-3 bg-sand-100/60 p-3 rounded-lg flex items-center text-xs text-driftwood-700">
                     <div className="flex items-center gap-2">
                       <Sparkles className="w-4 h-4 text-terracotta-500" />
@@ -275,15 +293,28 @@ export default function Header() {
             </Link>
             
             <div className="pl-4 py-1 space-y-1 border-l-2 border-sand-300 my-1">
-              {categories.slice(0, 6).map((cat) => (
-                <Link
-                  key={cat.id}
-                  href={`/shop?category=${cat.slug}`}
-                  className="block px-2 py-1.5 text-sm text-driftwood-700 hover:text-coastal-800"
-                >
-                  {cat.name}
-                </Link>
-              ))}
+              {categories.map((cat) => {
+                const subs = subcategoriesInUse(cat.slug, products);
+                return (
+                  <div key={cat.id}>
+                    <Link
+                      href={`/shop?category=${cat.slug}`}
+                      className="block px-2 py-1.5 text-sm text-driftwood-700 hover:text-coastal-800"
+                    >
+                      {cat.name}
+                    </Link>
+                    {subs.map((sub) => (
+                      <Link
+                        key={sub.slug}
+                        href={`/shop?category=${cat.slug}&sub=${sub.slug}`}
+                        className="block pl-4 pr-2 py-1 text-xs text-driftwood-500 hover:text-coastal-800"
+                      >
+                        {sub.name}
+                      </Link>
+                    ))}
+                  </div>
+                );
+              })}
             </div>
 
             <Link
