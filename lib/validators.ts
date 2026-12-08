@@ -18,6 +18,21 @@ export const LoginSchema = z.object({
   password: z.string().min(1, 'Password is required'),
 });
 
+const PasswordRules = z
+  .string()
+  .min(8, 'Password must be at least 8 characters')
+  .regex(/[A-Z]/, 'Password must contain at least one uppercase letter')
+  .regex(/[0-9]/, 'Password must contain at least one number');
+
+export const ForgotPasswordSchema = z.object({
+  email: z.string().email('Please enter a valid email address'),
+});
+
+export const ResetPasswordSchema = z.object({
+  token: z.string().min(20, 'Reset link is invalid or has expired'),
+  password: PasswordRules,
+});
+
 export const AddressSchema = z.object({
   recipientName: z.string().min(2, 'Recipient name is required'),
   phone: z.string().min(7, 'Contact telephone is required'),
@@ -43,6 +58,9 @@ export const ProductCreateSchema = z.object({
   images: z.array(z.string().url()).min(1, 'At least one image URL is required'),
   badges: z.array(z.string()).default([]),
   tags: z.array(z.string()).default([]),
+  subcategory: z.string().max(120).optional().nullable(),
+  subcategorySlug: z.string().max(80).optional().nullable(),
+  features: z.array(z.string()).max(12).optional(),
   dimensions: z.string().optional(),
   materials: z.string().optional(),
   careInstructions: z.string().optional(),
@@ -78,17 +96,35 @@ export const CheckoutCartItemSchema = z.object({
   quantity: z.number().int().positive('Quantity must be at least 1'),
 });
 
-export const CheckoutOrderSchema = z.object({
-  customerName: z.string().min(2, 'Customer full name is required'),
-  customerEmail: z.string().email('Valid email is required'),
-  customerPhone: z.string().min(7, 'Contact phone is required'),
-  deliveryMethod: z.nativeEnum(DeliveryMethod),
-  shippingAddress: AddressSchema,
-  billingAddress: AddressSchema.optional(),
-  items: z.array(CheckoutCartItemSchema).min(1, 'Cart cannot be empty'),
-  couponCode: z.string().optional(),
-  customerNotes: z.string().optional(),
-});
+export const CheckoutOrderSchema = z
+  .object({
+    customerName: z.string().min(2, 'Customer full name is required'),
+    customerEmail: z.string().email('Valid email is required'),
+    customerPhone: z.string().min(7, 'Contact phone is required'),
+    deliveryMethod: z.nativeEnum(DeliveryMethod),
+    shippingAddress: AddressSchema.optional(),
+    billingAddress: AddressSchema.optional(),
+    items: z.array(CheckoutCartItemSchema).min(1, 'Cart cannot be empty'),
+    couponCode: z.string().optional(),
+    customerNotes: z.string().optional(),
+    paymentMethod: z.enum(['PAYFAST', 'OZOW', 'SNAPSCAN']).optional(),
+    idempotencyKey: z
+      .string()
+      .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i)
+      .optional(),
+  })
+  .superRefine((data, ctx) => {
+    const needsAddress =
+      data.deliveryMethod === DeliveryMethod.COURIER_STANDARD ||
+      data.deliveryMethod === DeliveryMethod.COURIER_EXPRESS;
+    if (needsAddress && !data.shippingAddress) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'A delivery address is required for courier orders',
+        path: ['shippingAddress'],
+      });
+    }
+  });
 
 export const PromoCodeSchema = z.object({
   code: z.string().min(3, 'Promo code must be at least 3 characters').toUpperCase(),
@@ -100,4 +136,16 @@ export const PromoCodeSchema = z.object({
   startDate: z.string().datetime().optional(),
   endDate: z.string().datetime().optional(),
   isActive: z.boolean().default(true),
+});
+
+export const CreateReviewSchema = z.object({
+  productId: z.string().min(1, 'Product is required'),
+  productSlug: z.string().min(1, 'Product slug is required'),
+  rating: z.number().int().min(1, 'Choose a rating from 1 to 5').max(5),
+  title: z.string().trim().max(120, 'Title must be 120 characters or less').optional(),
+  body: z
+    .string()
+    .trim()
+    .min(10, 'Please write at least 10 characters')
+    .max(2000, 'Review must be 2000 characters or less'),
 });
