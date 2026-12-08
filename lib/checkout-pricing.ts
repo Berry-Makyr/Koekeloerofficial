@@ -1,7 +1,7 @@
 import { DeliveryMethod, DiscountType, Prisma } from '@prisma/client';
 import prisma from '@/lib/prisma';
-import { products as catalogProducts } from '@/data/products';
 import { ACTIVE_PROMOTION } from '@/data/promotion';
+import { isSeedCatalogProduct } from '@/lib/storefront-catalog';
 import { getDeliveryFee } from '@/lib/delivery';
 import { getPersistedStoreSettings } from '@/lib/store-settings-server';
 
@@ -66,10 +66,6 @@ function imageFromVariant(product: DbProductRow, variantId: string): string | nu
   if (!attributes || typeof attributes !== 'object' || Array.isArray(attributes)) return null;
   const image = attributes.image;
   return typeof image === 'string' ? image : null;
-}
-
-function resolveCatalogProduct(productId: string) {
-  return catalogProducts.find((p) => p.id === productId);
 }
 
 async function resolveCouponDiscount(
@@ -213,7 +209,7 @@ export async function quoteCart(input: {
       include: { variants: true },
     });
   } catch {
-    warnings.push('Live inventory lookup unavailable. Using catalogue fallback where needed.');
+    warnings.push('Live inventory lookup failed. The seed catalogue is not used for checkout.');
   }
 
   const productMap = new Map(dbProducts.map((p) => [p.id, p]));
@@ -225,62 +221,13 @@ export async function quoteCart(input: {
     }
 
     const dbProduct = productMap.get(item.productId);
-    const catalogProduct = resolveCatalogProduct(item.productId);
 
-    if (dbProduct && !dbProduct.isActive) {
-      errors.push(`"${dbProduct.name}" is no longer available.`);
-      continue;
-    }
-
-    if (!dbProduct && !catalogProduct) {
+    if (!dbProduct || !dbProduct.isActive || isSeedCatalogProduct(dbProduct)) {
       errors.push(`A product in your cart is no longer available (${item.productId}).`);
       continue;
     }
 
-    if (!dbProduct && catalogProduct) {
-      // Catalogue is database-backed. Static file is emergency fallback only.
-      if (process.env.ALLOW_STATIC_CATALOG_CHECKOUT !== 'true') {
-        errors.push(
-          `"${catalogProduct.name}" is not available in the live catalogue. Please refresh and try again.`
-        );
-        continue;
-      }
-      if (catalogProduct.stockStatus === 'out_of_stock') {
-        errors.push(`"${catalogProduct.name}" is out of stock.`);
-        continue;
-      }
-      const available =
-        typeof catalogProduct.stockCount === 'number' ? catalogProduct.stockCount : null;
-      if (available != null && available < item.quantity) {
-        errors.push(
-          `Insufficient stock for "${catalogProduct.name}". Only ${available} available.`
-        );
-        continue;
-      }
-
-      const unitPrice = catalogProduct.price;
-      const totalPrice = unitPrice * item.quantity;
-      subtotal += totalPrice;
-      items.push({
-        productId: catalogProduct.id,
-        variantId: null,
-        categoryId: null,
-        name: catalogProduct.name,
-        variantTitle: null,
-        sku: null,
-        unitPrice,
-        quantity: item.quantity,
-        totalPrice,
-        image: catalogProduct.images?.[0] || null,
-        availableStock: available,
-        trackInventory: available != null,
-        source: 'catalog',
-      });
-      continue;
-    }
-
-    // Database product path
-    const product = dbProduct!;
+    const product = dbProduct;
     let unitPrice = product.price;
     let variantTitle: string | null = null;
     let sku = product.sku;

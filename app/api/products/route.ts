@@ -4,6 +4,7 @@ import { requireAdminAuth } from '@/lib/admin-auth';
 import { ProductCreateSchema } from '@/lib/validators';
 import { createAuditLog } from '@/lib/audit';
 import { mapDbProductToStorefront } from '@/lib/map-product';
+import { isSeedCatalogProduct } from '@/lib/storefront-catalog';
 
 export async function GET(req: NextRequest) {
   try {
@@ -50,7 +51,9 @@ export async function GET(req: NextRequest) {
       orderBy: { createdAt: 'desc' },
     });
 
-    return NextResponse.json({ products: products.map(mapDbProductToStorefront) });
+    return NextResponse.json({
+      products: products.filter((product) => !isSeedCatalogProduct(product)).map(mapDbProductToStorefront),
+    });
   } catch (error) {
     console.error('Error fetching products:', error);
     return NextResponse.json({ error: 'Failed to fetch products' }, { status: 500 });

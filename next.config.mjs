@@ -1,3 +1,4 @@
+import './scripts/guard-no-seed-catalog.mjs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 

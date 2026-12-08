@@ -3,7 +3,8 @@
 import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
 import { Product, CartItem, Category, SiteContent, HeroSlide, LookbookItem } from '@/types';
 import { FREE_SHIPPING_THRESHOLD, COUPON_CODES } from '@/lib/utils';
-import { defaultSiteContent } from '@/data/products';
+import { defaultSiteContent } from '@/data/site-content';
+import { onlyDatabaseProducts } from '@/lib/storefront-catalog';
 
 interface ShopContextType {
   // Products Management
@@ -132,7 +133,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         if (cancelled) return;
         if (catalogRes.ok) {
           const data = await catalogRes.json();
-          if (Array.isArray(data?.products)) setProductsList(data.products);
+          if (Array.isArray(data?.products)) setProductsList(onlyDatabaseProducts(data.products));
         }
         if (catRes.ok) {
           const data = await catRes.json();
@@ -212,6 +213,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
 
   // Product Management Operations
   const addProduct = (product: Product) => {
+    if (!onlyDatabaseProducts([product]).length) return;
     setProductsList((prev) => [product, ...prev]);
   };
 
@@ -231,7 +233,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     void fetch('/api/products', { cache: 'no-store' })
       .then((res) => res.json())
       .then((data) => {
-        if (Array.isArray(data?.products)) setProductsList(data.products);
+        if (Array.isArray(data?.products)) setProductsList(onlyDatabaseProducts(data.products));
       })
       .catch((e) => console.error(e));
   };
