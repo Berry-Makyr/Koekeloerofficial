@@ -39,7 +39,14 @@ function AdminLoginContent() {
         throw new Error(data.error || 'Invalid administrator credentials');
       }
 
-      router.push(redirectPath);
+      const safeRedirect =
+        redirectPath.startsWith('/admin') &&
+        !redirectPath.startsWith('//') &&
+        !redirectPath.includes('://')
+          ? redirectPath
+          : '/admin';
+
+      router.push(safeRedirect);
       router.refresh();
     } catch (err: any) {
       setError(err.message || 'Authentication failed. Please verify your staff credentials.');

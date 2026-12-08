@@ -35,3 +35,27 @@ if (hits.length) {
   ].join('\n');
   throw new Error(message);
 }
+
+// Production deploys git. These files are the storefront that was only on
+// this computer. A build without them would publish the older shop again.
+const STOREFRONT = [
+  'components/layout/Header.tsx',
+  'lib/theme-config.ts',
+  'app/admin/themes/page.tsx',
+  'public/brand/koekeloer-logo.png',
+];
+const missing = STOREFRONT.filter((file) => !fs.existsSync(path.join(process.cwd(), file)));
+const headerPath = path.join(process.cwd(), 'components/layout/Header.tsx');
+const header = fs.existsSync(headerPath) ? fs.readFileSync(headerPath, 'utf8') : '';
+if (!header.includes('/brand/koekeloer-logo.png')) {
+  missing.push('components/layout/Header.tsx (logo header)');
+}
+if (missing.length) {
+  throw new Error(
+    [
+      'Refusing to build: this is not the full Koekeloer storefront.',
+      'Deploying without these files would put the older site back online.',
+      ...missing.map((file) => `  ${file}`),
+    ].join('\n')
+  );
+}

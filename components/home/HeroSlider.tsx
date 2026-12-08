@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { ChevronLeft, ChevronRight, Sparkles, ArrowRight } from 'lucide-react';
 import { useShop } from '@/context/ShopContext';
+import { sanitizeHref, sanitizeMediaUrl } from '@/lib/safe-url';
 
 export default function HeroSlider() {
   const { siteContent } = useShop();
@@ -31,48 +32,58 @@ export default function HeroSlider() {
   if (slides.length === 0) return null;
 
   return (
-    <div className="relative w-full h-[420px] sm:h-[520px] lg:h-[680px] overflow-hidden bg-driftwood-900">
+    <section className="relative w-full h-[440px] sm:h-[520px] lg:h-[640px] overflow-hidden bg-driftwood-900">
       {/* Slides */}
       {slides.map((slide, index) => {
         const isActive = index === currentSlide;
+        const safeImage = sanitizeMediaUrl(slide.image, '');
+        const primaryCta = sanitizeHref(slide.ctaLink || '/shop', '/shop');
+        const secondaryCta = sanitizeHref(slide.secondaryLink || '/stores', '/stores');
         return (
           <div
             key={slide.id || index}
             className={`absolute inset-0 transition-opacity duration-1000 ease-in-out ${
               isActive ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'
             }`}
+            aria-hidden={!isActive}
           >
-            {/* Background Image with Dark & Warm Overlay */}
-            <div
-              className="absolute inset-0 bg-cover bg-center"
-              style={{
-                backgroundImage: `url(${slide.image})`,
-              }}
-            />
-            <div className="absolute inset-0 bg-gradient-to-r from-driftwood-950/90 via-driftwood-950/60 to-driftwood-950/30 sm:via-driftwood-950/50 sm:to-transparent" />
-            <div className="absolute inset-0 bg-black/20 sm:bg-black/25" />
+            {safeImage ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={safeImage}
+                alt=""
+                className={`hero-photo ${slide.id === 1 ? '' : 'hero-photo-side'}`}
+              />
+            ) : null}
+            <div className="absolute inset-0 bg-gradient-to-r from-[#102830]/95 via-[#102830]/78 to-[#102830]/48 sm:via-[#102830]/62 sm:to-[#102830]/12" />
 
             {/* Content Box */}
-            <div className="relative h-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center">
-              <div className="w-full max-w-xl sm:max-w-2xl text-white space-y-3 sm:space-y-6 pt-4 sm:pt-8">
+            <div className="relative h-full theme-container flex items-center">
+              <div className="w-full max-w-xl sm:max-w-2xl text-white space-y-4 sm:space-y-6 pt-4 sm:pt-8 px-10 sm:px-12 lg:px-0">
                 
                 {/* Tag */}
                 {slide.tag && (
-                  <div className="inline-flex items-center gap-1.5 sm:gap-2 bg-coastal-800/80 backdrop-blur-md border border-coastal-600/50 text-sand-100 px-2.5 sm:px-3.5 py-1 sm:py-1.5 rounded-full text-[10px] sm:text-xs font-semibold tracking-wider uppercase">
-                    <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-sand-300 flex-shrink-0" />
+                  <div className="inline-flex items-center gap-1.5 sm:gap-2 bg-white/10 backdrop-blur-md border border-white/25 text-sand-100 px-2.5 sm:px-3.5 py-1 sm:py-1.5 rounded-full text-[10px] sm:text-xs font-semibold tracking-wider uppercase shadow-lift">
+                    <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-sand-200 flex-shrink-0" />
                     <span className="truncate">{slide.tag}</span>
                   </div>
                 )}
 
                 {/* Headline */}
-                <h1 className="font-serif text-2xl sm:text-4xl lg:text-6xl font-bold tracking-tight leading-tight sm:leading-[1.15] text-white break-words">
+                <h1 className="heading-on-photo font-serif text-[2rem] sm:text-[2.75rem] lg:text-[3.35rem] leading-[1.08] break-words max-w-2xl">
                   {slide.title}
                 </h1>
 
                 {/* Subtitle */}
                 {slide.subtitle && (
-                  <p className="text-xs sm:text-base lg:text-lg text-sand-200 leading-relaxed font-normal max-w-full sm:max-w-xl">
+                  <p className="text-sm sm:text-base text-sand-100/95 leading-relaxed font-normal max-w-full sm:max-w-xl">
                     {slide.subtitle}
+                  </p>
+                )}
+
+                {slide.description && (
+                  <p className="text-xs sm:text-sm lg:text-base text-white/80 leading-relaxed max-w-xl">
+                    {slide.description}
                   </p>
                 )}
 
@@ -80,8 +91,8 @@ export default function HeroSlider() {
                 <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2 sm:gap-4 pt-1 sm:pt-2">
                   {slide.ctaText && (
                     <Link
-                      href={slide.ctaLink || '/shop'}
-                      className="bg-sand-100 hover:bg-white text-coastal-950 font-semibold px-5 sm:px-8 py-3 sm:py-3.5 rounded-xl shadow-lift text-xs sm:text-sm flex items-center justify-center gap-2 transition duration-200"
+                      href={primaryCta}
+                      className="theme-btn-primary shadow-lift gap-2"
                     >
                       <span className="truncate">{slide.ctaText}</span>
                       <ArrowRight className="w-4 h-4 flex-shrink-0" />
@@ -90,8 +101,14 @@ export default function HeroSlider() {
 
                   {slide.secondaryText && (
                     <Link
-                      href={slide.secondaryLink || '/stores'}
-                      className="bg-white/10 hover:bg-white/20 backdrop-blur-md text-white border border-white/30 font-medium px-5 sm:px-6 py-3 sm:py-3.5 rounded-xl text-xs sm:text-sm transition duration-200 text-center"
+                      href={secondaryCta}
+                      className="bg-white/10 hover:bg-white/20 backdrop-blur-md text-white border border-white/25 font-medium text-xs sm:text-sm transition duration-200 text-center inline-flex items-center justify-center"
+                      style={{
+                        minHeight: 'var(--btn-height)',
+                        paddingLeft: 'var(--btn-pad-x)',
+                        paddingRight: 'var(--btn-pad-x)',
+                        borderRadius: 'var(--radius-button)',
+                      }}
                     >
                       {slide.secondaryText}
                     </Link>
@@ -137,6 +154,6 @@ export default function HeroSlider() {
           </div>
         </>
       )}
-    </div>
+    </section>
   );
 }

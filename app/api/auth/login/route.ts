@@ -3,26 +3,63 @@ import prisma from '@/lib/prisma';
 import { LoginSchema } from '@/lib/validators';
 import { verifyPassword, signSessionToken, setSessionCookie } from '@/lib/auth';
 import { createAuditLog } from '@/lib/audit';
-import { UserStatus } from '@prisma/client';
+import { UserRole, UserStatus } from '@prisma/client';
+import {
+  checkAdminLoginRateLimit,
+  recordAdminLoginFailure,
+  clearAdminLoginFailures,
+} from '@/lib/admin-rate-limit';
+import { assertSameOriginMutation } from '@/lib/safe-url';
 
 export async function POST(req: NextRequest) {
   try {
+    if (!assertSameOriginMutation(req)) {
+      return NextResponse.json({ error: 'Invalid request origin' }, { status: 403 });
+    }
+
+    const rate = await checkAdminLoginRateLimit(req, 'customer-login');
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { error: 'Too many sign-in attempts. Please wait and try again.' },
+        {
+          status: 429,
+          headers: rate.retryAfterSeconds
+            ? { 'Retry-After': String(rate.retryAfterSeconds) }
+            : undefined,
+        }
+      );
+    }
+
     const body = await req.json();
     const { email, password } = LoginSchema.parse(body);
     const cleanEmail = email.toLowerCase().trim();
 
+    let user;
     try {
-      const user = await prisma.user.findUnique({
+      user = await prisma.user.findUnique({
         where: { email: cleanEmail },
       });
+    } catch (dbErr) {
+      console.error('Customer login DB error:', dbErr);
+      return NextResponse.json(
+        { error: 'Unable to sign in right now. Please try again.' },
+        { status: 503 }
+      );
+    }
 
-      if (user && user.passwordHash) {
-        if (user.status !== UserStatus.ACTIVE) {
-          return NextResponse.json({ error: 'Your account is suspended. Please contact support.' }, { status: 403 });
-        }
+    if (user && user.passwordHash) {
+      if (user.status !== UserStatus.ACTIVE) {
+        await recordAdminLoginFailure(req, 'customer-login');
+        return NextResponse.json(
+          { error: 'Your account is suspended. Please contact support.' },
+          { status: 403 }
+        );
+      }
 
-        const isPasswordValid = await verifyPassword(password, user.passwordHash);
-        if (!isPasswordValid) {
+      const isPasswordValid = await verifyPassword(password, user.passwordHash);
+      if (!isPasswordValid) {
+        await recordAdminLoginFailure(req, 'customer-login');
+        try {
           await createAuditLog({
             userId: user.id,
             action: 'FAILED_CUSTOMER_LOGIN_ATTEMPT',
@@ -30,51 +67,60 @@ export async function POST(req: NextRequest) {
             entityId: user.id,
             ipAddress: req.headers.get('x-forwarded-for') || null,
           });
-
-          return NextResponse.json({ error: 'Invalid email or password' }, { status: 401 });
-        }
-
-        // Update last login timestamp
-        try {
-          await prisma.user.update({
-            where: { id: user.id },
-            data: { lastLoginAt: new Date() },
-          });
         } catch {
-          // Non-critical
+          // best-effort
         }
 
-        const token = await signSessionToken({
-          userId: user.id,
-          email: user.email,
-          role: 'CUSTOMER',
-          name: `${user.firstName} ${user.lastName}`,
-        });
-
-        await setSessionCookie(token);
-
-        return NextResponse.json({
-          message: 'Signed in successfully',
-          user: {
-            id: user.id,
-            email: user.email,
-            firstName: user.firstName,
-            lastName: user.lastName,
-            phone: user.phone,
-            role: 'CUSTOMER',
-          },
-        });
+        return NextResponse.json({ error: 'Invalid email or password' }, { status: 401 });
       }
-    } catch (dbErr: any) {
-      console.warn('Database offline or connecting:', dbErr?.message);
+
+      try {
+        await prisma.user.update({
+          where: { id: user.id },
+          data: { lastLoginAt: new Date() },
+        });
+      } catch {
+        // Non-critical
+      }
+
+      const token = await signSessionToken({
+        userId: user.id,
+        email: user.email,
+        role: UserRole.CUSTOMER,
+        name: `${user.firstName} ${user.lastName}`,
+      });
+
+      await setSessionCookie(token);
+      await clearAdminLoginFailures(req, 'customer-login');
+
+      return NextResponse.json({
+        message: 'Signed in successfully',
+        user: {
+          id: user.id,
+          email: user.email,
+          firstName: user.firstName,
+          lastName: user.lastName,
+          phone: user.phone,
+          role: 'CUSTOMER',
+        },
+      });
     }
 
+    await recordAdminLoginFailure(req, 'customer-login');
     return NextResponse.json({ error: 'Invalid email or password' }, { status: 401 });
-  } catch (error: any) {
-    if (error.name === 'ZodError') {
-      return NextResponse.json({ error: error.errors[0]?.message || 'Invalid login details' }, { status: 400 });
+  } catch (error: unknown) {
+    const err = error as { name?: string; errors?: Array<{ message?: string }> };
+    if (err?.name === 'ZodError') {
+      await recordAdminLoginFailure(req, 'customer-login');
+      return NextResponse.json(
+        { error: err.errors?.[0]?.message || 'Invalid login details' },
+        { status: 400 }
+      );
     }
     console.error('Customer login error:', error);
-    return NextResponse.json({ error: 'Failed to sign in. Please try again.' }, { status: 500 });
+    return NextResponse.json(
+      { error: 'Failed to sign in. Please try again.' },
+      { status: 500 }
+    );
   }
 }

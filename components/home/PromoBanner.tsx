@@ -4,24 +4,27 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { Tag, Sparkles, Copy, Check, ArrowRight } from 'lucide-react';
 import { useShop } from '@/context/ShopContext';
+import { sanitizeHref } from '@/lib/safe-url';
 
 export default function PromoBanner() {
   const { applyCoupon, siteContent } = useShop();
   const banner = siteContent.promoBanner;
   const [copied, setCopied] = useState(false);
 
-  if (!banner) return null;
+  if (!banner || !banner.couponCode) return null;
 
   const handleApply = () => {
-    applyCoupon(banner.couponCode || 'WINTER20');
-    navigator.clipboard?.writeText(banner.couponCode || 'WINTER20');
+    applyCoupon(banner.couponCode);
+    navigator.clipboard?.writeText(banner.couponCode);
     setCopied(true);
     setTimeout(() => setCopied(false), 2500);
   };
 
+  const ctaHref = sanitizeHref(banner.ctaLink || '/shop?filter=sale', '/shop');
+
   return (
     <section className="py-10 sm:py-12 bg-sand-100 w-full overflow-hidden">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="theme-container">
         <div className="relative rounded-2xl sm:rounded-3xl overflow-hidden bg-gradient-to-r from-coastal-950 via-coastal-900 to-driftwood-950 text-white p-5 sm:p-8 lg:p-16 shadow-lift border border-coastal-800">
           
           {/* Subtle Background Pattern / Texture */}
@@ -77,7 +80,7 @@ export default function PromoBanner() {
               </div>
 
               <Link
-                href={banner.ctaLink || '/shop?filter=sale'}
+                href={ctaHref}
                 className="bg-sand-100 hover:bg-white text-driftwood-950 font-bold px-6 py-3.5 rounded-xl text-xs sm:text-sm flex items-center gap-2 shadow-sm transition"
               >
                 <span>{banner.ctaText || 'Shop Sale Items'}</span>

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, Suspense } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Lock, Mail, Phone, ArrowRight, CheckCircle2, AlertCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -8,7 +9,15 @@ import { cn } from '@/lib/utils';
 function CustomerAuthContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const redirectPath = searchParams.get('redirect') || '/account';
+  const redirectPathRaw = searchParams.get('redirect') || '/account';
+  const redirectPath =
+    redirectPathRaw.startsWith('/') &&
+    !redirectPathRaw.startsWith('//') &&
+    !redirectPathRaw.includes('://') &&
+    !redirectPathRaw.includes('..') &&
+    !redirectPathRaw.toLowerCase().startsWith('/admin')
+      ? redirectPathRaw
+      : '/account';
   const errorCode = searchParams.get('error') || '';
 
   const [tab, setTab] = useState<'login' | 'register'>('login');
@@ -47,7 +56,7 @@ function CustomerAuthContent() {
 
       setSuccessMsg('Signed in successfully! Redirecting...');
       setTimeout(() => {
-        router.push(redirectPath.startsWith('/admin') ? '/account' : redirectPath);
+        router.push(redirectPath);
         router.refresh();
       }, 800);
     } catch (err: any) {
@@ -82,7 +91,7 @@ function CustomerAuthContent() {
 
       setSuccessMsg('Account registered successfully! Redirecting to your account dashboard...');
       setTimeout(() => {
-        router.push(redirectPath.startsWith('/admin') ? '/account' : redirectPath);
+        router.push(redirectPath);
         router.refresh();
       }, 800);
     } catch (err: any) {
@@ -176,9 +185,9 @@ function CustomerAuthContent() {
                   <label className="block text-xs font-bold text-driftwood-800 uppercase tracking-wider">
                     Password
                   </label>
-                  <span className="text-[11px] text-coastal-700 hover:underline cursor-pointer">
+                  <Link href="/account/forgot-password" className="text-[11px] text-coastal-700 hover:underline">
                     Forgot password?
-                  </span>
+                  </Link>
                 </div>
                 <div className="relative">
                   <Lock className="w-4 h-4 text-driftwood-400 absolute left-3.5 top-1/2 -translate-y-1/2" />

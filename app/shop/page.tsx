@@ -1,24 +1,37 @@
-import { Suspense } from 'react';
+import type { Metadata } from 'next';
 import ShopContent from '@/components/shop/ShopContent';
+import { buildPageMetadata, getPersistedSeo } from '@/lib/seo-server';
 
-export const metadata = {
-  title: 'Shop All Collections | Koekeloer',
-  description: 'Explore furniture, textiles, nauticals, paintings, mirrors, lamps, décor, kitchenware, gifts, and boutique apparel from Koekeloer.',
+export async function generateMetadata(): Promise<Metadata> {
+  const seo = await getPersistedSeo();
+  return buildPageMetadata({
+    seo,
+    page: seo.pages.shop,
+    path: '/shop',
+  });
+}
+
+type ShopSearchParams = {
+  category?: string;
+  sub?: string;
+  search?: string;
+  filter?: string;
 };
 
-export default function ShopPage() {
+export default async function ShopPage({
+  searchParams,
+}: {
+  searchParams: Promise<ShopSearchParams>;
+}) {
+  const params = await searchParams;
+
+  // Pass params from the server so the page does not hang on Suspense + useSearchParams
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen flex items-center justify-center bg-sand-50">
-          <div className="text-center space-y-3">
-            <div className="w-10 h-10 border-4 border-coastal-800 border-t-transparent rounded-full animate-spin mx-auto" />
-            <p className="font-serif text-driftwood-800 text-sm">Loading Koekeloer Collection...</p>
-          </div>
-        </div>
-      }
-    >
-      <ShopContent />
-    </Suspense>
+    <ShopContent
+      initialCategory={params.category}
+      initialSub={params.sub}
+      initialSearch={params.search}
+      initialFilter={params.filter}
+    />
   );
 }

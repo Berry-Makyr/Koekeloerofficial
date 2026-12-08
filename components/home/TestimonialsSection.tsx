@@ -6,23 +6,17 @@ import { customerReviews } from '@/data/stores';
 
 export default function TestimonialsSection() {
   return (
-    <section className="py-16 sm:py-24 bg-white">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <section className="py-12 sm:py-16 bg-white">
+      <div className="theme-container">
         
         {/* Header */}
-        <div className="text-center max-w-2xl mx-auto mb-14 space-y-2">
+        <div className="text-center max-w-2xl mx-auto mb-8 space-y-2">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-amber-50 rounded-full border border-amber-200 text-amber-900 text-xs font-semibold mb-2">
-            <div className="flex items-center gap-0.5 text-amber-500">
-              <Star className="w-3.5 h-3.5 fill-amber-500" />
-              <Star className="w-3.5 h-3.5 fill-amber-500" />
-              <Star className="w-3.5 h-3.5 fill-amber-500" />
-              <Star className="w-3.5 h-3.5 fill-amber-500" />
-              <Star className="w-3.5 h-3.5 fill-amber-500/40" />
-            </div>
-            <span>4.3 / 5 on Google Reviews</span>
+            <CheckCircle className="w-3.5 h-3.5 text-emerald-600" />
+            <span>From Google Reviews</span>
           </div>
 
-          <h2 className="font-serif text-3xl sm:text-4xl font-bold text-driftwood-950">
+          <h2 className="heading-support font-serif text-xl sm:text-2xl text-driftwood-950">
             Real Words from Real Customers
           </h2>
           <p className="text-xs sm:text-sm text-driftwood-600 max-w-xl mx-auto">
@@ -48,7 +42,7 @@ export default function TestimonialsSection() {
                   ))}
                 </div>
 
-                <h3 className="font-serif text-sm font-bold text-driftwood-950 mb-2">
+                <h3 className="font-serif text-sm font-medium text-driftwood-950 mb-2">
                   &ldquo;{rev.title}&rdquo;
                 </h3>
 

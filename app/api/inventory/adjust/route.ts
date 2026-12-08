@@ -84,6 +84,6 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: error.errors[0]?.message || 'Invalid adjustment data' }, { status: 400 });
     }
     console.error('Inventory adjust error:', error);
-    return NextResponse.json({ error: error.message || 'Failed to adjust stock' }, { status: 500 });
+    return NextResponse.json({ error: 'Failed to adjust stock' }, { status: 500 });
   }
 }

@@ -28,13 +28,41 @@ import {
   Truck,
   UserCheck,
   LogOut,
-  ShieldCheck
+  ShieldCheck,
+  LayoutTemplate
 } from 'lucide-react';
 import { useShop } from '@/context/ShopContext';
 import { Product, Category, HeroSlide, LookbookItem } from '@/types';
 import { formatZAR, cn } from '@/lib/utils';
+import WebsiteEditor from '@/components/admin/WebsiteEditor';
+import ImagePicker from '@/components/admin/ImagePicker';
+import SeoFieldsEditor from '@/components/admin/SeoFieldsEditor';
+import SiteSeoEditor from '@/components/admin/SiteSeoEditor';
+import { normalizeProductImages } from '@/lib/product-images';
+import { emptyPageSeo } from '@/lib/seo';
+import { useBodyScrollLock } from '@/lib/use-body-scroll-lock';
+import {
+  AdminDashboardPanel,
+  AdminInventoryPanel,
+  AdminOrdersPanel,
+  AdminProductsPanel,
+  AdminPromotionsPanel,
+  AdminSettingsPanel,
+  AdminCategoriesPanel,
+} from '@/components/admin/AdminCommercePanels';
 
-type AdminTab = 'products' | 'categories' | 'sections' | 'orders';
+type AdminTab =
+  | 'dashboard'
+  | 'products'
+  | 'inventory'
+  | 'orders'
+  | 'promotions'
+  | 'settings'
+  | 'categories'
+  | 'sections'
+  | 'orders-legacy'
+  | 'website-editor'
+  | 'seo';
 type SectionSubTab = 'hero' | 'promo' | 'story' | 'lookbook' | 'announcement';
 
 export default function AdminDashboard({ currentUser }: { currentUser?: any }) {
@@ -51,6 +79,7 @@ export default function AdminDashboard({ currentUser }: { currentUser?: any }) {
     resetCategories,
     siteContent,
     updateSiteContent,
+    publishMarketingContent,
     updateHeroSlide,
     addHeroSlide,
     deleteHeroSlide,
@@ -58,7 +87,7 @@ export default function AdminDashboard({ currentUser }: { currentUser?: any }) {
     resetSiteContent
   } = useShop();
 
-  const [activeTab, setActiveTab] = useState<AdminTab>('products');
+  const [activeTab, setActiveTab] = useState<AdminTab>('dashboard');
   const [activeSectionSubTab, setActiveSectionSubTab] = useState<SectionSubTab>('hero');
 
   // Product State
@@ -74,6 +103,19 @@ export default function AdminDashboard({ currentUser }: { currentUser?: any }) {
     setTimeout(() => setSavedSuccessMsg(null), 3000);
   };
 
+  const publishMarketingAndAlert = async (
+    override: Parameters<typeof publishMarketingContent>[0],
+    msg: string
+  ) => {
+    try {
+      if (override) updateSiteContent(override);
+      await publishMarketingContent(override);
+      showSavedAlert(msg);
+    } catch (e) {
+      showSavedAlert(e instanceof Error ? e.message : 'Failed to publish website content');
+    }
+  };
+
   const initialProductState: Omit<Product, 'id'> = {
     name: '',
     slug: '',
@@ -81,8 +123,8 @@ export default function AdminDashboard({ currentUser }: { currentUser?: any }) {
     categorySlug: categories[0]?.slug || 'decor',
     price: 495,
     originalPrice: undefined,
-    rating: 5.0,
-    reviewCount: 1,
+    rating: 0,
+    reviewCount: 0,
     description: '',
     shortDescription: '',
     features: ['Handcrafted quality', 'Available in our Gansbaai showroom'],
@@ -100,11 +142,12 @@ export default function AdminDashboard({ currentUser }: { currentUser?: any }) {
   };
 
   const [productFormData, setProductFormData] = useState<Omit<Product, 'id'>>(initialProductState);
-  const [productImageUrlInput, setProductImageUrlInput] = useState('');
 
   // Category State
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
+
+  useBodyScrollLock(isProductModalOpen || isCategoryModalOpen);
   const initialCategoryState: Omit<Category, 'id'> = {
     name: '',
     slug: '',
@@ -122,7 +165,7 @@ export default function AdminDashboard({ currentUser }: { currentUser?: any }) {
   const fetchOrders = async () => {
     setIsLoadingOrders(true);
     try {
-      const res = await fetch('/api/orders');
+      const res = await fetch('/api/orders?scope=admin');
       if (res.ok) {
         const data = await res.json();
         setAdminOrders(data.orders || []);
@@ -181,25 +224,26 @@ export default function AdminDashboard({ currentUser }: { currentUser?: any }) {
       ...initialProductState,
       category: categories[0]?.name || 'Home Décor & Accents',
       categorySlug: categories[0]?.slug || 'decor',
+      images: [...initialProductState.images],
     });
-    setProductImageUrlInput(initialProductState.images[0] || '');
     setIsProductModalOpen(true);
   };
 
   const handleOpenEditProduct = (product: Product) => {
     setEditingProduct(product);
-    setProductFormData({ ...product });
-    setProductImageUrlInput(product.images.join('\n'));
+    setProductFormData({
+      ...product,
+      images: normalizeProductImages(product.images).length
+        ? normalizeProductImages(product.images)
+        : [''],
+    });
     setIsProductModalOpen(true);
   };
 
   const handleSaveProduct = (e: React.FormEvent) => {
     e.preventDefault();
 
-    const cleanImages = productImageUrlInput
-      .split('\n')
-      .map((url) => url.trim())
-      .filter((url) => url.length > 0);
+    const cleanImages = normalizeProductImages(productFormData.images);
 
     const generatedSlug = productFormData.name
       .toLowerCase()
@@ -213,7 +257,7 @@ export default function AdminDashboard({ currentUser }: { currentUser?: any }) {
         ...productFormData,
         category: categoryObj?.name || productFormData.category,
         slug: generatedSlug || editingProduct.slug,
-        images: cleanImages.length > 0 ? cleanImages : productFormData.images,
+        images: cleanImages.length > 0 ? cleanImages : productFormData.images.filter(Boolean),
       });
       showSavedAlert(`Updated product "${productFormData.name}"`);
     } else {
@@ -230,6 +274,29 @@ export default function AdminDashboard({ currentUser }: { currentUser?: any }) {
     }
 
     setIsProductModalOpen(false);
+  };
+
+  const updateProductImageAt = (index: number, url: string) => {
+    setProductFormData((prev) => {
+      const images = [...(prev.images || [])];
+      images[index] = url;
+      return { ...prev, images };
+    });
+  };
+
+  const addProductImageSlot = () => {
+    setProductFormData((prev) => ({
+      ...prev,
+      images: [...(prev.images || []), ''],
+    }));
+  };
+
+  const removeProductImageAt = (index: number) => {
+    setProductFormData((prev) => {
+      const images = [...(prev.images || [])];
+      images.splice(index, 1);
+      return { ...prev, images: images.length > 0 ? images : [''] };
+    });
   };
 
   // Open Category Modal
@@ -309,7 +376,7 @@ export default function AdminDashboard({ currentUser }: { currentUser?: any }) {
             {currentUser && (
               <div className="flex items-center gap-2 bg-emerald-50 border border-emerald-200 px-3 py-2 rounded-xl text-xs text-emerald-950 font-medium">
                 <ShieldCheck className="w-4 h-4 text-emerald-600 flex-shrink-0" />
-                <span>Signed in as <strong>{currentUser.firstName} ({currentUser.role})</strong></span>
+                <span>Signed in as <strong>{currentUser.name || currentUser.email} ({currentUser.role})</strong></span>
               </div>
             )}
 
@@ -319,6 +386,13 @@ export default function AdminDashboard({ currentUser }: { currentUser?: any }) {
             >
               <ExternalLink className="w-3.5 h-3.5" />
               <span>View Storefront</span>
+            </Link>
+
+            <Link
+              href="/admin/themes"
+              className="px-4 py-2.5 bg-coastal-700 hover:bg-coastal-800 text-white text-xs font-semibold rounded-xl border border-coastal-800/20 shadow-sm flex items-center gap-1.5 transition"
+            >
+              <span>Themes</span>
             </Link>
 
             <button
@@ -352,66 +426,56 @@ export default function AdminDashboard({ currentUser }: { currentUser?: any }) {
         )}
 
         {/* Top Navigation Tabs */}
-        <div className="flex items-center gap-2 bg-white p-1.5 rounded-2xl border border-sand-200 shadow-soft mb-8">
-          <button
-            onClick={() => setActiveTab('products')}
-            className={cn(
-              "flex-1 py-3 px-4 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition duration-200",
-              activeTab === 'products'
-                ? "bg-coastal-900 text-white shadow-sm"
-                : "text-driftwood-600 hover:text-driftwood-950 hover:bg-sand-50"
-            )}
-          >
-            <Package className="w-4 h-4" />
-            <span>Products ({products.length})</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('categories')}
-            className={cn(
-              "flex-1 py-3 px-4 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition duration-200",
-              activeTab === 'categories'
-                ? "bg-coastal-900 text-white shadow-sm"
-                : "text-driftwood-600 hover:text-driftwood-950 hover:bg-sand-50"
-            )}
-          >
-            <Layers className="w-4 h-4" />
-            <span>Categories ({categories.length})</span>
-          </button>
-
-          <button
-            onClick={() => { setActiveTab('orders'); fetchOrders(); }}
-            className={cn(
-              "flex-1 py-3 px-4 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition duration-200",
-              activeTab === 'orders'
-                ? "bg-coastal-900 text-white shadow-sm"
-                : "text-driftwood-600 hover:text-driftwood-950 hover:bg-sand-50"
-            )}
-          >
-            <ShoppingBag className="w-4 h-4" />
-            <span>Orders & Shipments ({adminOrders.length})</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('sections')}
-            className={cn(
-              "flex-1 py-3 px-4 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition duration-200",
-              activeTab === 'sections'
-                ? "bg-coastal-900 text-white shadow-sm"
-                : "text-driftwood-600 hover:text-driftwood-950 hover:bg-sand-50"
-            )}
-          >
-            <Sliders className="w-4 h-4" />
-            <span>Website Sections & Banners</span>
-          </button>
+        <div className="flex flex-wrap items-center gap-2 bg-white p-1.5 rounded-2xl border border-sand-200 shadow-soft mb-8">
+          {(
+            [
+              ['dashboard', 'Dashboard'],
+              ['products', 'Products'],
+              ['inventory', 'Inventory'],
+              ['orders', 'Orders'],
+              ['promotions', 'Promotions'],
+              ['settings', 'Settings'],
+              ['categories', 'Categories'],
+              ['website-editor', 'Website'],
+              ['sections', 'Banners'],
+              ['seo', 'SEO'],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              onClick={() => setActiveTab(id)}
+              className={cn(
+                'flex-1 min-w-[100px] py-3 px-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition duration-200',
+                activeTab === id
+                  ? 'bg-coastal-900 text-white shadow-sm'
+                  : 'text-driftwood-600 hover:text-driftwood-950 hover:bg-sand-50'
+              )}
+            >
+              <span>{label}</span>
+            </button>
+          ))}
         </div>
 
-        {/* ========================================================================= */}
-        {/* TAB 1: PRODUCTS MANAGEMENT                                               */}
-        {/* ========================================================================= */}
+        {activeTab === 'dashboard' && <AdminDashboardPanel />}
         {activeTab === 'products' && (
+          <AdminProductsPanel adminRole={currentUser?.role} />
+        )}
+        {activeTab === 'inventory' && <AdminInventoryPanel />}
+        {activeTab === 'orders' && <AdminOrdersPanel adminRole={currentUser?.role} />}
+        {activeTab === 'promotions' && <AdminPromotionsPanel />}
+        {activeTab === 'settings' && <AdminSettingsPanel />}
+
+        {activeTab === 'website-editor' && (
+          <WebsiteEditor onSaved={showSavedAlert} />
+        )}
+
+        {activeTab === 'seo' && (
+          <SiteSeoEditor onSaved={() => showSavedAlert('SEO settings saved to the live database')} />
+        )}
+
+        {/* Legacy local catalog tools kept for content migration only */}
+        {false && activeTab === 'products' && (
           <div className="space-y-6">
-            
             {/* Stats Row */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
               <div className="bg-white p-4 rounded-2xl border border-sand-200 shadow-soft">
@@ -671,104 +735,12 @@ export default function AdminDashboard({ currentUser }: { currentUser?: any }) {
         {/* ========================================================================= */}
         {/* TAB 2: CATEGORIES MANAGEMENT                                             */}
         {/* ========================================================================= */}
-        {activeTab === 'categories' && (
-          <div className="space-y-6">
-            
-            <div className="bg-white rounded-2xl p-4 shadow-soft border border-sand-200 flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <h3 className="font-serif text-lg font-bold text-driftwood-950">Store Departments & Categories</h3>
-                <p className="text-xs text-driftwood-500">Edit category images, names, descriptions, or add new shopping departments.</p>
-              </div>
-
-              <div className="flex items-center gap-3">
-                <button
-                  onClick={() => {
-                    if (confirm('Reset categories to default departments?')) {
-                      resetCategories();
-                      showSavedAlert('Categories reset to defaults.');
-                    }
-                  }}
-                  className="text-xs text-driftwood-500 hover:text-terracotta-600 flex items-center gap-1 font-medium"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Reset Categories</span>
-                </button>
-
-                <button
-                  onClick={handleOpenAddCategory}
-                  className="px-4 py-2 bg-coastal-800 hover:bg-coastal-900 text-white text-xs font-bold rounded-xl shadow-sm flex items-center gap-2 transition"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Add New Category</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Categories Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-              {categories.map((cat) => (
-                <div
-                  key={cat.id}
-                  className="bg-white rounded-2xl overflow-hidden border border-sand-200 shadow-soft hover:shadow-lift transition flex flex-col justify-between"
-                >
-                  {/* Category Image */}
-                  <div className="relative h-44 w-full bg-sand-100 overflow-hidden">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={cat.image} alt={cat.name} className="w-full h-full object-cover" />
-                    <div className="absolute top-3 left-3 bg-driftwood-950/80 backdrop-blur-sm text-sand-100 text-[10px] font-bold px-2 py-0.5 rounded">
-                      slug: {cat.slug}
-                    </div>
-                  </div>
-
-                  {/* Category Body */}
-                  <div className="p-4 flex-1 flex flex-col justify-between space-y-3">
-                    <div>
-                      <h4 className="font-serif text-base font-bold text-driftwood-950">{cat.name}</h4>
-                      <p className="text-xs text-driftwood-600 line-clamp-2 mt-1 leading-relaxed">
-                        {cat.description}
-                      </p>
-                    </div>
-
-                    <div className="pt-3 border-t border-sand-100 flex items-center justify-between text-xs">
-                      <span className="text-[11px] text-driftwood-500 font-medium">
-                        {products.filter((p) => p.categorySlug === cat.slug).length} Products Listed
-                      </span>
-
-                      <div className="flex items-center gap-1">
-                        <button
-                          onClick={() => handleOpenEditCategory(cat)}
-                          className="p-1.5 rounded-lg text-driftwood-700 hover:text-coastal-800 hover:bg-sand-100"
-                          title="Edit Category"
-                        >
-                          <Edit3 className="w-4 h-4" />
-                        </button>
-                        <button
-                          onClick={() => {
-                            if (confirm(`Are you sure you want to delete category "${cat.name}"?`)) {
-                              deleteCategory(cat.id);
-                              showSavedAlert(`Deleted category "${cat.name}"`);
-                            }
-                          }}
-                          className="p-1.5 rounded-lg text-driftwood-400 hover:text-red-600 hover:bg-red-50"
-                          title="Delete Category"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-
-                </div>
-              ))}
-            </div>
-
-          </div>
-        )}
+        {activeTab === 'categories' && <AdminCategoriesPanel />}
 
         {/* ========================================================================= */}
-        {/* TAB: ORDERS & SHIPMENTS MANAGEMENT                                       */}
+        {/* TAB: ORDERS & SHIPMENTS MANAGEMENT (legacy UI disabled)                  */}
         {/* ========================================================================= */}
-        {activeTab === 'orders' && (
+        {false && activeTab === 'orders' && (
           <div className="space-y-6">
             <div className="bg-white rounded-2xl p-4 shadow-soft border border-sand-200 flex flex-wrap items-center justify-between gap-4">
               <div>
@@ -840,8 +812,68 @@ export default function AdminDashboard({ currentUser }: { currentUser?: any }) {
 
                     {/* Address Snapshot & Notes */}
                     <div className="p-3 bg-sand-50 rounded-xl text-xs space-y-1 text-driftwood-700">
-                      <p><strong>Delivery:</strong> {order.deliveryMethod} — {order.shippingAddressSnapshot?.addressLine1}, {order.shippingAddressSnapshot?.city}, {order.shippingAddressSnapshot?.province} ({order.shippingAddressSnapshot?.postalCode})</p>
+                      <p><strong>Delivery:</strong> {order.deliveryMethod}: {order.shippingAddressSnapshot?.addressLine1}, {order.shippingAddressSnapshot?.city}, {order.shippingAddressSnapshot?.province} ({order.shippingAddressSnapshot?.postalCode})</p>
                       {order.customerNotes && <p><strong>Customer Notes:</strong> {order.customerNotes}</p>}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      {order.paymentStatus === 'PENDING' && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const note = window.prompt(
+                              'Manual mark-paid bypasses PayFast. Describe how payment was verified offline (min 12 chars):'
+                            );
+                            if (!note || note.trim().length < 12) return;
+                            if (
+                              !confirm(
+                                `Confirm offline payment for ${order.orderNumber}? Prefer waiting for PayFast ITN.`
+                              )
+                            ) {
+                              return;
+                            }
+                            const res = await fetch(`/api/admin/orders/${order.id}`, {
+                              method: 'PATCH',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({
+                                paymentStatus: 'PAID',
+                                confirmManualPayment: true,
+                                manualPaymentNote: note.trim(),
+                              }),
+                            });
+                            if (res.ok) fetchOrders();
+                            else {
+                              const err = await res.json().catch(() => ({}));
+                              alert(err.error || 'Could not update order');
+                            }
+                          }}
+                          className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-semibold rounded-lg"
+                        >
+                          Mark paid (manual)
+                        </button>
+                      )}
+                      <select
+                        className="text-[11px] border border-sand-300 rounded-lg px-2 py-1.5 bg-white"
+                        value={order.fulfillmentStatus}
+                        onChange={async (e) => {
+                          const res = await fetch(`/api/admin/orders/${order.id}`, {
+                            method: 'PATCH',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ fulfillmentStatus: e.target.value }),
+                          });
+                          if (res.ok) fetchOrders();
+                          else alert('Could not update fulfillment');
+                        }}
+                      >
+                        <option value="UNFULFILLED">Unfulfilled</option>
+                        <option value="PROCESSING">Processing</option>
+                        <option value="PACKED">Packed</option>
+                        <option value="READY_FOR_PICKUP">Ready for pickup</option>
+                        <option value="SHIPPED">Shipped</option>
+                        <option value="DELIVERED">Delivered</option>
+                        <option value="CANCELLED">Cancelled</option>
+                        <option value="RETURNED">Returned</option>
+                      </select>
                     </div>
                   </div>
                 ))}
@@ -982,22 +1014,24 @@ export default function AdminDashboard({ currentUser }: { currentUser?: any }) {
                       </div>
 
                       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                        {/* Slide Preview & Image URL */}
+                        {/* Slide Preview & Image */}
                         <div className="space-y-3">
-                          <label className="block text-xs font-semibold text-driftwood-800">Background Image URL</label>
-                          <input
-                            type="text"
+                          <ImagePicker
+                            label="Background image"
                             value={slide.image}
-                            onChange={(e) => updateHeroSlide(index, { image: e.target.value })}
-                            className="w-full p-2.5 bg-sand-50 border border-sand-300 rounded-xl text-xs font-mono"
+                            onChange={(url) => {
+                              updateHeroSlide(index, { image: url });
+                              const slides = [...siteContent.heroSlides];
+                              if (slides[index]) {
+                                slides[index] = { ...slides[index], image: url };
+                              }
+                              void publishMarketingAndAlert(
+                                { heroSlides: slides },
+                                'Hero image saved to the live site!'
+                              );
+                            }}
+                            aspectClassName="aspect-[4/3]"
                           />
-                          <div className="h-44 rounded-xl overflow-hidden bg-sand-200 relative border border-sand-200">
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img src={slide.image} alt={slide.title} className="w-full h-full object-cover" />
-                            <div className="absolute inset-0 bg-black/30 flex items-end p-3">
-                              <span className="text-white text-xs font-semibold drop-shadow">{slide.title}</span>
-                            </div>
-                          </div>
                         </div>
 
                         {/* Slide Form Inputs */}
@@ -1178,7 +1212,10 @@ export default function AdminDashboard({ currentUser }: { currentUser?: any }) {
                   type="button"
                   onClick={() => {
                     updateSiteContent({ promoBanner: localPromo });
-                    showSavedAlert('Saved Promo Banner settings!');
+                    void publishMarketingAndAlert(
+                      undefined,
+                      'Saved Promo Banner settings to the live site!'
+                    );
                   }}
                   className="px-6 py-3 bg-coastal-800 hover:bg-coastal-900 text-white font-bold rounded-xl flex items-center gap-2 shadow-sm"
                 >
@@ -1248,25 +1285,22 @@ export default function AdminDashboard({ currentUser }: { currentUser?: any }) {
                   </div>
                 </div>
 
-                {/* 4 Collage Image URLs */}
+                {/* 4 Collage Images */}
                 <div className="space-y-3 pt-2">
                   <h4 className="font-semibold text-driftwood-900">4 Story Collage Photos</h4>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                     {Object.entries(localStory.images || {}).map(([key, imgUrl]) => (
-                      <div key={key} className="space-y-2 p-3 bg-sand-50 rounded-2xl border border-sand-200">
-                        <span className="font-bold capitalize text-driftwood-800 block text-[11px]">{key} Photo</span>
-                        <div className="h-28 rounded-lg overflow-hidden bg-sand-200">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={imgUrl} alt={key} className="w-full h-full object-cover" />
-                        </div>
-                        <input
-                          type="text"
+                      <div key={key} className="p-3 bg-sand-50 rounded-2xl border border-sand-200">
+                        <ImagePicker
+                          label={`${key} photo`}
                           value={imgUrl}
-                          onChange={(e) => setLocalStory({
-                            ...localStory,
-                            images: { ...localStory.images, [key]: e.target.value }
-                          })}
-                          className="w-full p-2 bg-white border border-sand-300 rounded-lg font-mono text-[10px]"
+                          onChange={(url) =>
+                            setLocalStory({
+                              ...localStory,
+                              images: { ...localStory.images, [key]: url },
+                            })
+                          }
+                          aspectClassName="aspect-square"
                         />
                       </div>
                     ))}
@@ -1276,8 +1310,10 @@ export default function AdminDashboard({ currentUser }: { currentUser?: any }) {
                 <button
                   type="button"
                   onClick={() => {
-                    updateSiteContent({ brandStory: localStory });
-                    showSavedAlert('Saved Brand Story changes!');
+                    void publishMarketingAndAlert(
+                      { brandStory: localStory },
+                      'Saved Brand Story changes to the live site!'
+                    );
                   }}
                   className="px-6 py-3 bg-coastal-800 hover:bg-coastal-900 text-white font-bold rounded-xl flex items-center gap-2 shadow-sm"
                 >
@@ -1323,16 +1359,19 @@ export default function AdminDashboard({ currentUser }: { currentUser?: any }) {
                       <div className="flex items-center justify-between">
                         <span className="font-bold text-driftwood-800 text-[11px]">Card #{idx + 1}</span>
                       </div>
-                      <div className="h-32 rounded-lg overflow-hidden bg-sand-200">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={item.image} alt={item.title} className="w-full h-full object-cover" />
-                      </div>
-                      <input
-                        type="text"
-                        placeholder="Image URL"
+                      <ImagePicker
+                        label={`Card #${idx + 1} image`}
                         value={item.image}
-                        onChange={(e) => updateLookbookItem(idx, { image: e.target.value })}
-                        className="w-full p-2 bg-white border border-sand-300 rounded-lg font-mono text-[10px]"
+                        onChange={(url) => {
+                          updateLookbookItem(idx, { image: url });
+                          const items = [...siteContent.lookbookItems];
+                          if (items[idx]) items[idx] = { ...items[idx], image: url };
+                          void publishMarketingAndAlert(
+                            { lookbookItems: items },
+                            'Lookbook image saved to the live site!'
+                          );
+                        }}
+                        aspectClassName="aspect-square"
                       />
                       <input
                         type="text"
@@ -1355,11 +1394,13 @@ export default function AdminDashboard({ currentUser }: { currentUser?: any }) {
                 <button
                   type="button"
                   onClick={() => {
-                    updateSiteContent({ 
-                      lookbookTitle: localLookbookTitle, 
-                      lookbookSubtitle: localLookbookSubtitle 
-                    });
-                    showSavedAlert('Saved Lookbook settings!');
+                    void publishMarketingAndAlert(
+                      {
+                        lookbookTitle: localLookbookTitle,
+                        lookbookSubtitle: localLookbookSubtitle,
+                      },
+                      'Saved Lookbook settings to the live site!'
+                    );
                   }}
                   className="px-6 py-3 bg-coastal-800 hover:bg-coastal-900 text-white font-bold rounded-xl flex items-center gap-2 shadow-sm"
                 >
@@ -1412,8 +1453,10 @@ export default function AdminDashboard({ currentUser }: { currentUser?: any }) {
                 <button
                   type="button"
                   onClick={() => {
-                    updateSiteContent({ announcement: localAnnouncement });
-                    showSavedAlert('Saved Announcement Bar settings!');
+                    void publishMarketingAndAlert(
+                      { announcement: localAnnouncement },
+                      'Saved Announcement Bar settings to the live site!'
+                    );
                   }}
                   className="px-6 py-3 bg-coastal-800 hover:bg-coastal-900 text-white font-bold rounded-xl flex items-center gap-2 shadow-sm"
                 >
@@ -1432,11 +1475,18 @@ export default function AdminDashboard({ currentUser }: { currentUser?: any }) {
       {/* MODAL 1: ADD / EDIT PRODUCT                                              */}
       {/* ========================================================================= */}
       {isProductModalOpen && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6">
-          <div className="relative w-full max-w-2xl bg-white rounded-3xl shadow-2xl border border-sand-200 overflow-hidden z-10 max-h-[90vh] flex flex-col">
+        <div
+          className="fixed inset-0 z-50 flex items-start sm:items-center justify-center overflow-hidden bg-black/60 backdrop-blur-sm p-3 sm:p-6"
+          role="dialog"
+          aria-modal="true"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setIsProductModalOpen(false);
+          }}
+        >
+          <div className="relative w-full max-w-2xl max-h-[min(92dvh,92vh)] bg-white rounded-3xl shadow-2xl border border-sand-200 overflow-hidden z-10 flex flex-col my-auto">
             
             {/* Modal Header */}
-            <div className="p-5 border-b border-sand-200 bg-sand-50 flex items-center justify-between">
+            <div className="p-5 border-b border-sand-200 bg-sand-50 flex items-center justify-between shrink-0">
               <h3 className="font-serif text-lg font-bold text-driftwood-950">
                 {editingProduct ? `Edit Product: ${editingProduct.name}` : 'Add New Product Listing'}
               </h3>
@@ -1449,7 +1499,10 @@ export default function AdminDashboard({ currentUser }: { currentUser?: any }) {
             </div>
 
             {/* Modal Form */}
-            <form onSubmit={handleSaveProduct} className="p-6 overflow-y-auto flex-1 space-y-4 text-xs">
+            <form
+              onSubmit={handleSaveProduct}
+              className="p-6 overflow-y-auto overscroll-contain flex-1 min-h-0 space-y-4 text-xs"
+            >
               
               <div>
                 <label className="block font-semibold text-driftwood-800 mb-1">Product Title *</label>
@@ -1515,39 +1568,49 @@ export default function AdminDashboard({ currentUser }: { currentUser?: any }) {
                 </div>
               </div>
 
-              {/* Image URLs Input */}
-              <div>
-                <label className="block font-semibold text-driftwood-800 mb-1">
-                  Photo Path or URL (/fb-images/... or web URL) *
-                </label>
-                <textarea
-                  required
-                  rows={2}
-                  placeholder="/fb-images/606030198_24884683841210437_5271712182053158002_n.jpg"
-                  value={productImageUrlInput}
-                  onChange={(e) => setProductImageUrlInput(e.target.value)}
-                  className="w-full p-3 bg-sand-50 border border-sand-300 rounded-xl focus:border-coastal-700 focus:outline-none font-mono text-[11px]"
-                />
-              </div>
-
-              {/* Image Preview Thumbnail */}
-              {productImageUrlInput.split('\n')[0]?.trim() && (
-                <div className="flex items-center gap-3 p-3 bg-sand-50 rounded-xl border border-sand-200">
-                  <div className="w-12 h-12 rounded-lg overflow-hidden bg-sand-200 flex-shrink-0">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={productImageUrlInput.split('\n')[0]?.trim()}
-                      alt="Preview"
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
+              {/* Product Images */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
                   <div>
-                    <span className="font-semibold text-driftwood-900 block">Photo Preview</span>
-                    <span className="text-[10px] text-emerald-700">Image loaded successfully</span>
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-sand-700">
+                      Product photos
+                    </p>
+                    <p className="text-[11px] text-driftwood-500 mt-0.5">
+                      First photo is the main listing image. Add more for the gallery / hover view.
+                    </p>
                   </div>
+                  <button
+                    type="button"
+                    onClick={addProductImageSlot}
+                    className="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-coastal-900 hover:bg-coastal-800 text-white text-xs font-semibold"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Add photo
+                  </button>
                 </div>
-              )}
 
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {(productFormData.images?.length ? productFormData.images : ['']).map((img, index) => (
+                    <div key={`product-image-${index}`} className="relative">
+                      <ImagePicker
+                        label={index === 0 ? 'Main photo' : `Photo ${index + 1}`}
+                        value={img || ''}
+                        onChange={(url) => updateProductImageAt(index, url)}
+                        aspectClassName="aspect-square max-h-48"
+                      />
+                      {(productFormData.images?.length || 0) > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => removeProductImageAt(index)}
+                          className="mt-2 w-full py-1.5 text-[11px] font-semibold text-terracotta-700 hover:bg-terracotta-50 rounded-lg border border-terracotta-200"
+                        >
+                          Remove this photo
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
               <div>
                 <label className="block font-semibold text-driftwood-800 mb-1">Full Description *</label>
                 <textarea
@@ -1559,6 +1622,13 @@ export default function AdminDashboard({ currentUser }: { currentUser?: any }) {
                   className="w-full p-3 bg-sand-50 border border-sand-300 rounded-xl focus:border-coastal-700 focus:outline-none"
                 />
               </div>
+
+              <SeoFieldsEditor
+                value={productFormData.seo || emptyPageSeo()}
+                onChange={(seo) => setProductFormData({ ...productFormData, seo })}
+                titlePlaceholder={productFormData.name || 'Product title for Google'}
+                descriptionPlaceholder="Short search snippet for this product"
+              />
 
               {/* Toggles */}
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-2">
@@ -1620,11 +1690,18 @@ export default function AdminDashboard({ currentUser }: { currentUser?: any }) {
       {/* MODAL 2: ADD / EDIT CATEGORY                                             */}
       {/* ========================================================================= */}
       {isCategoryModalOpen && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6">
-          <div className="relative w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-sand-200 overflow-hidden z-10 flex flex-col">
+        <div
+          className="fixed inset-0 z-50 flex items-start sm:items-center justify-center overflow-hidden bg-black/60 backdrop-blur-sm p-3 sm:p-6"
+          role="dialog"
+          aria-modal="true"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setIsCategoryModalOpen(false);
+          }}
+        >
+          <div className="relative w-full max-w-lg max-h-[min(92dvh,92vh)] bg-white rounded-3xl shadow-2xl border border-sand-200 overflow-hidden z-10 flex flex-col my-auto">
             
             {/* Modal Header */}
-            <div className="p-5 border-b border-sand-200 bg-sand-50 flex items-center justify-between">
+            <div className="p-5 border-b border-sand-200 bg-sand-50 flex items-center justify-between shrink-0">
               <h3 className="font-serif text-lg font-bold text-driftwood-950">
                 {editingCategory ? `Edit Department: ${editingCategory.name}` : 'Add New Category Department'}
               </h3>
@@ -1637,7 +1714,10 @@ export default function AdminDashboard({ currentUser }: { currentUser?: any }) {
             </div>
 
             {/* Category Form */}
-            <form onSubmit={handleSaveCategory} className="p-6 space-y-4 text-xs">
+            <form
+              onSubmit={handleSaveCategory}
+              className="p-6 space-y-4 text-xs overflow-y-auto overscroll-contain flex-1 min-h-0"
+            >
               <div>
                 <label className="block font-semibold text-driftwood-800 mb-1">Department Name *</label>
                 <input
@@ -1650,26 +1730,12 @@ export default function AdminDashboard({ currentUser }: { currentUser?: any }) {
                 />
               </div>
 
-              <div>
-                <label className="block font-semibold text-driftwood-800 mb-1">Image URL / Path (/fb-images/...) *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="/fb-images/615833673_25039360082409478_6904760111975843436_n.jpg"
-                  value={categoryFormData.image}
-                  onChange={(e) => setCategoryFormData({ ...categoryFormData, image: e.target.value })}
-                  className="w-full p-3 bg-sand-50 border border-sand-300 rounded-xl focus:border-coastal-700 focus:outline-none font-mono text-[11px]"
-                />
-              </div>
-
-              {/* Preview */}
-              {categoryFormData.image && (
-                <div className="h-32 rounded-xl overflow-hidden bg-sand-200 border border-sand-200">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={categoryFormData.image} alt="Category preview" className="w-full h-full object-cover" />
-                </div>
-              )}
-
+              <ImagePicker
+                label="Category image"
+                value={categoryFormData.image}
+                onChange={(url) => setCategoryFormData({ ...categoryFormData, image: url })}
+                aspectClassName="h-40"
+              />
               <div>
                 <label className="block font-semibold text-driftwood-800 mb-1">Description *</label>
                 <textarea
@@ -1682,7 +1748,14 @@ export default function AdminDashboard({ currentUser }: { currentUser?: any }) {
                 />
               </div>
 
-              <div className="pt-4 border-t border-sand-200 flex justify-end gap-3">
+              <SeoFieldsEditor
+                value={categoryFormData.seo || emptyPageSeo()}
+                onChange={(seo) => setCategoryFormData({ ...categoryFormData, seo })}
+                titlePlaceholder={categoryFormData.name || 'Category title for Google'}
+                descriptionPlaceholder="Search snippet for this department"
+              />
+
+              <div className="pt-4 border-t border-sand-200 flex justify-end gap-3 sticky bottom-0 bg-white pb-1">
                 <button
                   type="button"
                   onClick={() => setIsCategoryModalOpen(false)}

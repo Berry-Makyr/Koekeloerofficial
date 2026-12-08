@@ -1,4 +1,5 @@
 import type { HeroSlide, SiteContent } from '@/types';
+import { getDefaultAnnouncementPromo, getDefaultPromoBanner } from '@/data/promotion';
 
 const CATALOG_IMG = {
   mirror80: 'https://firebasestorage.stagebeta.kyte.site/v0/b/kyte-7c484.appspot.com/o/nEZmozvtjjbthh1ahjDLWQQg4fA2%2Fd38146d7-a324-4ef4-98d9-92d93b29cca3.jpg?alt=media',
@@ -17,8 +18,8 @@ export const defaultHeroSlides: HeroSlide[] = [
     title: 'Welcome to Koekeloer',
     subtitle: 'Gansbaai & Struisbaai • Overberg Coast',
     tag: 'Interiors for Coastal Living',
-    description: 'From handcrafted furniture and coastal décor to textiles, nautical accents, and boutique apparel — every piece captures the effortless beauty of the shore.',
-    image: CATALOG_IMG.showroom,
+    description: 'From handcrafted furniture and coastal décor to textiles, nautical accents, and boutique apparel. Every piece captures the effortless beauty of the shore.',
+    image: '/brand/heroes/welcome.jpg',
     ctaText: 'Explore Collections',
     ctaLink: '/shop',
     secondaryText: 'Our Store',
@@ -30,7 +31,7 @@ export const defaultHeroSlides: HeroSlide[] = [
     subtitle: 'Gansbaai & Struisbaai',
     tag: 'Signature Living',
     description: 'Solid wood dining sets, carved cabinets, benches, and signature living pieces crafted for laid-back coastal comfort.',
-    image: CATALOG_IMG.furnitureSet,
+    image: '/brand/heroes/furniture.jpg',
     ctaText: 'Shop Furniture',
     ctaLink: '/shop?category=furniture',
     secondaryText: 'WhatsApp In-Store',
@@ -42,29 +43,28 @@ export const defaultHeroSlides: HeroSlide[] = [
     subtitle: 'Curated Coastal Collections',
     tag: 'Mirrors & Paintings',
     description: 'Statement framed mirrors, original canvas paintings, and nautical keepsakes that bring the coast into your home.',
-    image: CATALOG_IMG.mirror80,
+    image: '/brand/heroes/mirrors.jpg',
     ctaText: 'Shop Mirrors',
     ctaLink: '/shop?category=mirrors',
     secondaryText: 'Boutique Apparel',
     secondaryLink: '/shop?category=boutique-apparel',
-  },
+  }
 ];
 
 export const defaultSiteContent: SiteContent = {
   announcement: {
     message: 'Nationwide courier available',
-    couponPrompt: '',
-    couponCode: '',
+    ...getDefaultAnnouncementPromo(),
   },
   heroSlides: defaultHeroSlides,
-  promoBanner: null,
+  promoBanner: getDefaultPromoBanner(),
   brandStory: {
     tag: 'Our Story • Since 2012',
     title: 'A Journey of Coastal Discovery in the Overberg',
     yearsBadge: '40+',
     yearsText: 'Years of Retail Heritage',
     paragraph1: "In 2012, Koekeloer opened its doors at the Great White Junction in Gansbaai. Founded by Nelia Koekemoer with four decades of retail mastery, we created a lifestyle emporium where every corner reveals something extraordinary.",
-    paragraph2: "The uniqueness of our store is our wide, vibrant variety — from driftwood décor and hand-painted ceramics to nautical accents, coastal art, and boutique fashion. We cater to sophisticated interior decorators and anyone looking to bring authentic warmth into their home.",
+    paragraph2: "The uniqueness of our store is our wide, vibrant variety, from driftwood décor and hand-painted ceramics to nautical accents, coastal art, and boutique fashion. We cater to sophisticated interior decorators and anyone looking to bring authentic warmth into their home.",
     features: [
       {
         title: 'Handcrafted & Curated Décor',
@@ -81,23 +81,23 @@ export const defaultSiteContent: SiteContent = {
       {
         title: 'Boutique Apparel & Accessories',
         description: 'Resort linen wear, leather bags, footwear, jewellery, and curated coastal fashion.',
-      },
+      }
     ],
     images: {
-      showroom: CATALOG_IMG.showroom,
+      showroom: '/fb-images/616021815_25039359379076215_1756254157454596129_n.jpg',
       art: CATALOG_IMG.wallArt,
-      furniture: CATALOG_IMG.cabinet,
-      boutique: CATALOG_IMG.mirrorCategory,
+      furniture: '/fb-images/615833673_25039360082409478_6904760111975843436_n.jpg',
+      boutique: 'https://rsurnu4qyjohcrl1.public.blob.vercel-storage.com/koekeloer/uploads/img-1789318684892-7fa6qn.jpg',
     },
     ctaText: 'Read Our Full Story',
     secondaryCtaText: 'Visit Our Store',
   },
   lookbookTitle: 'Follow @koekeloer.winkel',
-  lookbookSubtitle: 'Shop online or visit us in Gansbaai & Struisbaai — join thousands of home decorators across the Overberg.',
+  lookbookSubtitle: 'Shop online or visit us in Gansbaai & Struisbaai. Join thousands of home decorators across the Overberg.',
   lookbookItems: [
     {
       id: 1,
-      image: CATALOG_IMG.showroom,
+      image: '/fb-images/616021815_25039359379076215_1756254157454596129_n.jpg',
       title: 'Gansbaai Gift Shop Showroom',
       tag: '#KoekeloerGansbaai',
       link: 'https://www.facebook.com/koekeloer.winkel',
@@ -150,7 +150,73 @@ export const defaultSiteContent: SiteContent = {
       title: 'Handcrafted Genuine Leather Bags',
       tag: '#LeatherBags',
       link: 'https://www.facebook.com/koekeloer.winkel',
-    },
+    }
   ],
-  footerBio: 'Interiors for coastal living — artisanal gifts, décor, handcrafted furniture, textiles, nautical accents, mirrors, lamps, and boutique apparel. Visit us in Gansbaai (Great White Junction) or Struisbaai (Main Road), Western Cape.',
+  footerBio: 'Interiors for coastal living: artisanal gifts, décor, handcrafted furniture, textiles, nautical accents, mirrors, lamps, and boutique apparel. Visit us in Gansbaai (Great White Junction) or Struisbaai (Main Road), Western Cape.',
+  seo: {
+    siteName: 'Koekeloer',
+    defaultTitle: 'Koekeloer | Coastal Décor, Solid Wood Furniture & Gifts Gansbaai',
+    titleTemplate: '%s | Koekeloer Gansbaai',
+    defaultDescription:
+      'Gansbaai lifestyle emporium at Great White Junction. Discover artisan home décor, handcrafted wooden furniture, coastal mirrors, genuine leather bags, and curated gifts.',
+    keywords:
+      'Koekeloer, Gansbaai decor, Great White Junction Gansbaai, Gansbaai gift shop, coastal furniture South Africa, coastal living decor, leather bags Gansbaai, Struisbaai shop',
+    ogImage:
+      'https://firebasestorage.stagebeta.kyte.site/v0/b/kyte-7c484.appspot.com/o/nEZmozvtjjbthh1ahjDLWQQg4fA2%2Fb0509e53-8a01-4379-b3c4-ba329f84311d.jpg?alt=media',
+    canonicalBase: 'https://koekeloerofficial.vercel.app',
+    twitterHandle: '',
+    robotsIndex: true,
+    pages: {
+      home: {
+        title: 'Koekeloer | Coastal Décor, Furniture & Gifts in Gansbaai',
+        description:
+          'Shop coastal décor, solid wood furniture, mirrors, textiles, and gifts. Visit Koekeloer in Gansbaai & Struisbaai or order online for nationwide courier.',
+        keywords: 'Koekeloer Gansbaai, coastal decor shop, Overberg furniture',
+      },
+      shop: {
+        title: 'Shop Coastal Décor & Furniture',
+        description:
+          'Browse the full Koekeloer catalog: furniture, textiles, mirrors, lamps, décor, kitchenware, gifts, and boutique apparel.',
+        keywords: 'shop Koekeloer, buy coastal furniture, Gansbaai online shop',
+      },
+      about: {
+        title: 'Our Story',
+        description:
+          'Founded in 2012 by Nelia Koekemoer, Koekeloer is a coastal lifestyle emporium rooted in four decades of Overberg retail heritage.',
+        keywords: 'about Koekeloer, Nelia Koekemoer, Gansbaai gift shop story',
+      },
+      stores: {
+        title: 'Stores in Gansbaai & Struisbaai',
+        description:
+          'Visit Koekeloer at Great White Junction in Gansbaai or on Main Road in Struisbaai. Hours, maps, and WhatsApp contact details.',
+        keywords: 'Koekeloer store locator, Gansbaai shop, Struisbaai Main Road',
+      },
+      contact: {
+        title: 'Contact Us',
+        description:
+          'Get in touch with Koekeloer Gansbaai for product enquiries, orders, and store visits. Phone, WhatsApp, and email support.',
+        keywords: 'contact Koekeloer, WhatsApp Gansbaai gift shop',
+      },
+      checkout: {
+        title: 'Checkout',
+        description: 'Secure checkout for Koekeloer online orders.',
+        noIndex: true,
+      },
+    },
+    products: {},
+    categories: {},
+  },
+  theme: {
+    fontDisplay: 'Playfair Display',
+    fontBody: 'Plus Jakarta Sans',
+    colorBackground: '#FAF8F5',
+    colorSurface: '#FFFFFF',
+    colorText: '#28221D',
+    colorMuted: '#6C5D4F',
+    colorHeading: '#0C1C24',
+    colorPrimary: '#142E3B',
+    colorPrimarySoft: '#F0F6F8',
+    colorAccent: '#D55C3E',
+    colorBorder: '#E9DDD2',
+  },
 };

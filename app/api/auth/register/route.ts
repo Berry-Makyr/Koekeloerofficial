@@ -4,29 +4,61 @@ import { RegisterSchema } from '@/lib/validators';
 import { hashPassword, signSessionToken, setSessionCookie } from '@/lib/auth';
 import { createAuditLog } from '@/lib/audit';
 import { UserRole, UserStatus } from '@prisma/client';
+import {
+  checkAdminLoginRateLimit,
+  recordAdminLoginFailure,
+  clearAdminLoginFailures,
+} from '@/lib/admin-rate-limit';
+import { assertSameOriginMutation } from '@/lib/safe-url';
 
 export async function POST(req: NextRequest) {
   try {
+    if (!assertSameOriginMutation(req)) {
+      return NextResponse.json({ error: 'Invalid request origin' }, { status: 403 });
+    }
+
+    const rate = await checkAdminLoginRateLimit(req, 'customer-register');
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { error: 'Too many registration attempts. Please wait and try again.' },
+        {
+          status: 429,
+          headers: rate.retryAfterSeconds
+            ? { 'Retry-After': String(rate.retryAfterSeconds) }
+            : undefined,
+        }
+      );
+    }
+
     const body = await req.json();
     const validatedData = RegisterSchema.parse(body);
     const email = validatedData.email.toLowerCase().trim();
 
     const passwordHash = await hashPassword(validatedData.password);
-    let user: any = null;
 
+    // 1. Check if user already exists
+    let existingUser;
     try {
-      // 1. Check if user already exists
-      const existingUser = await prisma.user.findUnique({
-        where: { email },
-      });
+      existingUser = await prisma.user.findUnique({ where: { email } });
+    } catch (dbErr) {
+      console.error('Registration DB lookup failed:', dbErr);
+      return NextResponse.json(
+        { error: 'Unable to create account right now. Please try again.' },
+        { status: 503 }
+      );
+    }
 
-      if (existingUser) {
-        return NextResponse.json(
-          { error: 'An account with this email address already exists. Please sign in.' },
-          { status: 409 }
-        );
-      }
+    if (existingUser) {
+      await recordAdminLoginFailure(req, 'customer-register');
+      // Uniform-ish message to reduce enumeration usefulness under rate limits
+      return NextResponse.json(
+        { error: 'Unable to create account with that email. Try signing in instead.' },
+        { status: 409 }
+      );
+    }
 
+    let user;
+    try {
       // Customer registration ALWAYS creates CUSTOMER role — never Admin/Staff
       user = await prisma.user.create({
         data: {
@@ -50,7 +82,16 @@ export async function POST(req: NextRequest) {
           createdAt: true,
         },
       });
+    } catch (dbErr) {
+      console.error('Registration DB create failed:', dbErr);
+      await recordAdminLoginFailure(req, 'customer-register');
+      return NextResponse.json(
+        { error: 'Unable to create account right now. Please try again.' },
+        { status: 503 }
+      );
+    }
 
+    try {
       await createAuditLog({
         userId: user.id,
         action: 'CUSTOMER_REGISTERED',
@@ -59,30 +100,19 @@ export async function POST(req: NextRequest) {
         newValue: { email: user.email, role: 'CUSTOMER' },
         ipAddress: req.headers.get('x-forwarded-for') || null,
       });
-    } catch (dbErr: any) {
-      console.warn('Database offline or connecting. Creating fallback customer session:', dbErr?.message);
-      // Fallback session object for customer
-      user = {
-        id: `cust_${Date.now()}`,
-        email,
-        firstName: validatedData.firstName.trim(),
-        lastName: validatedData.lastName.trim(),
-        phone: validatedData.phone?.trim() || '',
-        role: 'CUSTOMER',
-        status: 'ACTIVE',
-        createdAt: new Date(),
-      };
+    } catch {
+      // best-effort
     }
 
-    // Create session token and set HTTP-only cookie
     const token = await signSessionToken({
       userId: user.id,
       email: user.email,
-      role: 'CUSTOMER',
+      role: UserRole.CUSTOMER,
       name: `${user.firstName} ${user.lastName}`,
     });
 
     await setSessionCookie(token);
+    await clearAdminLoginFailures(req, 'customer-register');
 
     return NextResponse.json(
       {
@@ -98,11 +128,19 @@ export async function POST(req: NextRequest) {
       },
       { status: 201 }
     );
-  } catch (error: any) {
-    if (error.name === 'ZodError') {
-      return NextResponse.json({ error: error.errors[0]?.message || 'Invalid registration data' }, { status: 400 });
+  } catch (error: unknown) {
+    const err = error as { name?: string; errors?: Array<{ message?: string }> };
+    if (err?.name === 'ZodError') {
+      await recordAdminLoginFailure(req, 'customer-register');
+      return NextResponse.json(
+        { error: err.errors?.[0]?.message || 'Invalid registration data' },
+        { status: 400 }
+      );
     }
     console.error('Registration error:', error);
-    return NextResponse.json({ error: 'Failed to create account. Please try again.' }, { status: 500 });
+    return NextResponse.json(
+      { error: 'Failed to create account. Please try again.' },
+      { status: 500 }
+    );
   }
 }

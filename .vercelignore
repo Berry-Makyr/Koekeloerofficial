@@ -1,0 +1,14 @@
+# Keep deploy uploads tiny — large local archives never ship
+archive/
+Export/
+scripts/seed-user-products-result.json
+scripts/cleanup-deployments-result.json
+
+# Local-only / ephemeral
+.env*.local
+.vercel
+
+# Dev artifacts
+.next/
+node_modules/
+*.log

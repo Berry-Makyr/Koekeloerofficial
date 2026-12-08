@@ -24,6 +24,11 @@ const ADMIN_JWT_SECRET = encodeSecret(
   'koekeloer_admin_dev_only_secret_change_me'
 );
 
+function withPrivateCache(response: NextResponse) {
+  response.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  return response;
+}
+
 function withAdminSecurityHeaders(response: NextResponse) {
   response.headers.set('X-Content-Type-Options', 'nosniff');
   response.headers.set('X-Frame-Options', 'DENY');
@@ -125,7 +130,7 @@ export async function middleware(req: NextRequest) {
   if (pathname.startsWith('/account')) {
     // Password recovery must work without a session. Logged-in visitors can still open these pages.
     if (pathname === '/account/forgot-password' || pathname === '/account/reset-password') {
-      return NextResponse.next();
+      return withPrivateCache(NextResponse.next());
     }
 
     if (pathname === '/account/login') {
@@ -133,19 +138,19 @@ export async function middleware(req: NextRequest) {
       if (customerToken) {
         try {
           await jwtVerify(customerToken, CUSTOMER_JWT_SECRET);
-          return NextResponse.redirect(new URL('/account', req.url));
+          return withPrivateCache(NextResponse.redirect(new URL('/account', req.url)));
         } catch {
           // Token expired, allow customer login page
         }
       }
-      return NextResponse.next();
+      return withPrivateCache(NextResponse.next());
     }
 
     const customerToken = req.cookies.get('kkl_session')?.value;
     if (!customerToken) {
       const loginUrl = new URL('/account/login', req.url);
       loginUrl.searchParams.set('redirect', pathname);
-      return NextResponse.redirect(loginUrl);
+      return withPrivateCache(NextResponse.redirect(loginUrl));
     }
 
     try {
@@ -154,10 +159,19 @@ export async function middleware(req: NextRequest) {
       const loginUrl = new URL('/account/login', req.url);
       loginUrl.searchParams.set('redirect', pathname);
       loginUrl.searchParams.set('error', 'session_expired');
-      return NextResponse.redirect(loginUrl);
+      return withPrivateCache(NextResponse.redirect(loginUrl));
     }
 
-    return NextResponse.next();
+    return withPrivateCache(NextResponse.next());
+  }
+
+  if (
+    pathname.startsWith('/api/orders') ||
+    pathname.startsWith('/api/auth') ||
+    pathname.startsWith('/api/addresses') ||
+    pathname.startsWith('/api/checkout')
+  ) {
+    return withPrivateCache(NextResponse.next());
   }
 
   return NextResponse.next();
@@ -172,5 +186,10 @@ export const config = {
     '/api/products/:path*',
     '/api/categories',
     '/api/inventory/:path*',
+    '/api/orders',
+    '/api/orders/:path*',
+    '/api/auth/:path*',
+    '/api/addresses',
+    '/api/checkout/:path*',
   ],
 };

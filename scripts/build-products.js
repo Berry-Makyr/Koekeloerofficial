@@ -173,21 +173,12 @@ export const defaultHeroSlides: HeroSlide[] = [
 
 export const defaultSiteContent: SiteContent = {
   announcement: {
-    message: 'Free Nationwide Delivery on orders over R1,200',
-    couponPrompt: 'Get 10% off with code:',
-    couponCode: 'KOEKELOER10',
+    message: 'Nationwide courier available',
+    couponPrompt: '',
+    couponCode: '',
   },
   heroSlides: defaultHeroSlides,
-  promoBanner: {
-    tag: 'Limited Season Offer',
-    title: '20% OFF Everything',
-    highlightText: 'Online & In-Store',
-    description: 'Elevate your home with handcrafted furniture, carved leather bags, organic ceramics, nautical accents, and breezy boutique dresses.',
-    couponCode: 'WINTER20',
-    ctaText: 'Shop Sale Items',
-    ctaLink: '/shop?filter=sale',
-    footerNote: '* Valid across all collections. Free delivery automatically applied to orders over R1,200.',
-  },
+  promoBanner: null,
   brandStory: {
     tag: 'Our Story • Since 2012',
     title: 'A Journey of Coastal Discovery in the Overberg',

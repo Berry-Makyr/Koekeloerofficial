@@ -3,13 +3,13 @@ import prisma from '@/lib/prisma';
 import { requireAdminAuth } from '@/lib/admin-auth';
 import { ProductCreateSchema } from '@/lib/validators';
 import { createAuditLog } from '@/lib/audit';
-import { mapDbProductToStorefront } from '@/lib/map-product';
 import { isSeedCatalogProduct } from '@/lib/storefront-catalog';
 
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
     const categorySlug = searchParams.get('category');
+    const sub = searchParams.get('sub');
     const search = searchParams.get('search');
     const filter = searchParams.get('filter'); // sale, new, featured
     const inStock = searchParams.get('inStock') === 'true';
@@ -19,11 +19,13 @@ export async function GET(req: NextRequest) {
     if (categorySlug && categorySlug !== 'all') {
       where.category = { slug: categorySlug };
     }
+    if (sub) where.subcategorySlug = sub;
 
     if (search) {
       where.OR = [
         { name: { contains: search, mode: 'insensitive' } },
         { description: { contains: search, mode: 'insensitive' } },
+        { subcategory: { contains: search, mode: 'insensitive' } },
         { tags: { has: search.toLowerCase() } },
       ];
     }
@@ -51,6 +53,7 @@ export async function GET(req: NextRequest) {
       orderBy: { createdAt: 'desc' },
     });
 
+    const { mapDbProductToStorefront } = await import('@/lib/map-product');
     return NextResponse.json({
       products: products.filter((product) => !isSeedCatalogProduct(product)).map(mapDbProductToStorefront),
     });
@@ -81,6 +84,9 @@ export async function POST(req: NextRequest) {
         images: validatedData.images,
         badges: validatedData.badges,
         tags: validatedData.tags.map((t) => t.toLowerCase().trim()),
+        subcategory: validatedData.subcategory?.trim() || null,
+        subcategorySlug: validatedData.subcategorySlug?.trim() || null,
+        features: validatedData.features || [],
         dimensions: validatedData.dimensions?.trim() || null,
         materials: validatedData.materials?.trim() || null,
         careInstructions: validatedData.careInstructions?.trim() || null,

@@ -6,27 +6,57 @@ type DbProduct = PrismaProduct & {
   variants?: ProductVariant[];
 };
 
-/** Map a database product into the shape the shop already renders. */
-export function mapDbProductToStorefront(p: DbProduct): Product {
-  const threshold = p.lowStockThreshold ?? 5;
-  let stockStatus: Product['stockStatus'] = 'in_stock';
-  if (p.trackInventory) {
-    if (p.totalStock <= 0) stockStatus = 'out_of_stock';
-    else if (p.totalStock <= threshold) stockStatus = 'low_stock';
-  }
+export function stockStatusFromCount(
+  totalStock: number,
+  trackInventory: boolean,
+  lowStockThreshold: number
+): Product['stockStatus'] {
+  if (!trackInventory) return 'in_stock';
+  if (totalStock <= 0) return 'out_of_stock';
+  if (totalStock <= lowStockThreshold) return 'low_stock';
+  return 'in_stock';
+}
 
-  const groups = new Map<'size' | 'color' | 'finish', string[]>();
-  for (const variant of p.variants ?? []) {
-    if (!variant.isActive) continue;
-    const attrs = (variant.attributes || {}) as Record<string, unknown>;
-    const type =
-      (['size', 'color', 'finish'] as const).find((key) => typeof attrs[key] === 'string') || 'size';
-    const label = (typeof attrs[type] === 'string' ? attrs[type] : variant.title) as string;
-    const list = groups.get(type) ?? [];
-    if (label && !list.includes(label)) list.push(label);
-    groups.set(type, list);
-  }
-  const variants = [...groups.entries()].map(([type, options]) => ({ type, options }));
+/** Map Prisma product → storefront Product shape used by ShopContext / cards. */
+export function mapDbProductToStorefront(p: DbProduct): Product {
+  const threshold = (p as { lowStockThreshold?: number }).lowStockThreshold ?? 5;
+  const stockStatus = stockStatusFromCount(p.totalStock, p.trackInventory, threshold);
+  const sizeRank: Record<string, number> = { Small: 0, Medium: 1, Large: 2 };
+  const variants =
+    (p.variants ?? [])
+      .filter((v) => v.isActive)
+      .reduce<NonNullable<Product['variants']>>((acc, v) => {
+        const attrs = (v.attributes || {}) as Record<string, unknown>;
+        const type = (['size', 'color', 'finish'] as const).find((key) => typeof attrs[key] === 'string') || 'size';
+        const label = (typeof attrs[type] === 'string' ? attrs[type] : v.title) as string;
+        const images = Array.isArray(attrs.images)
+          ? attrs.images.filter((url): url is string => typeof url === 'string' && url.length > 0)
+          : typeof attrs.image === 'string'
+            ? [attrs.image]
+            : [];
+        const option = {
+          id: v.id,
+          label,
+          price: p.price + v.priceAdjustment,
+          stock: v.stockQuantity,
+          ...(images[0] ? { image: images[0], images } : {}),
+        };
+        const existing = acc.find((x) => x.type === type);
+        if (existing) {
+          if (!existing.options.some((item) => item.id === option.id)) existing.options.push(option);
+        } else {
+          acc.push({ type, options: [option] });
+        }
+        return acc;
+      }, [])
+      .map((group) => ({
+        ...group,
+        options:
+          group.type === 'size'
+            ? [...group.options].sort((a, b) => (sizeRank[a.label] ?? 9) - (sizeRank[b.label] ?? 9))
+            : group.options,
+      }));
+  const storefrontVariants = variants.length > 0 ? variants : undefined;
 
   return {
     id: p.id,
@@ -34,27 +64,26 @@ export function mapDbProductToStorefront(p: DbProduct): Product {
     slug: p.slug,
     category: p.category?.name || 'Uncategorised',
     categorySlug: p.category?.slug || 'uncategorised',
-    subcategory: p.subcategory || undefined,
-    subcategorySlug: p.subcategorySlug || undefined,
     price: p.price,
-    originalPrice: p.originalPrice ?? undefined,
+    originalPrice: p.originalPrice || undefined,
     rating: 0,
     reviewCount: 0,
-    description: p.description,
     shortDescription: p.shortDescription || '',
-    features: p.features ?? [],
+    description: p.description,
+    features: p.features || [],
+    images: p.images || [],
+    badges: (p.badges || []) as Product['badges'],
+    stockStatus,
+    stockCount: p.totalStock,
+    isNewArrival: p.isNewArrival,
+    isFeatured: p.isFeatured,
+    tags: p.tags || [],
+    subcategory: p.subcategory || undefined,
+    subcategorySlug: p.subcategorySlug || undefined,
     dimensions: p.dimensions || undefined,
     materials: p.materials || undefined,
     careInstructions: p.careInstructions || undefined,
     origin: p.origin || undefined,
-    stockStatus,
-    stockCount: p.totalStock,
-    images: p.images || [],
-    badges: p.badges || [],
-    tags: p.tags || [],
-    isFeatured: p.isFeatured,
-    isSale: p.isSale,
-    isNewArrival: p.isNewArrival,
-    variants: variants.length ? variants : undefined,
+    variants: storefrontVariants,
   };
 }

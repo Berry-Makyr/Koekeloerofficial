@@ -1,5 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
+import type { Metadata } from 'next';
 import { 
   MapPin, 
   Phone, 
@@ -10,11 +11,16 @@ import {
   CheckCircle2 
 } from 'lucide-react';
 import { stores } from '@/data/stores';
+import { buildPageMetadata, getPersistedSeo } from '@/lib/seo-server';
 
-export const metadata = {
-  title: 'Our Store Locations | Gansbaai & Struisbaai | Koekeloer',
-  description: 'Visit Koekeloer in Gansbaai (Great White Junction) or Struisbaai (Main Road). Trading hours, directions, and showroom details.',
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const seo = await getPersistedSeo();
+  return buildPageMetadata({
+    seo,
+    page: seo.pages.stores,
+    path: '/stores',
+  });
+}
 
 export default function StoresPage() {
   return (
@@ -30,7 +36,7 @@ export default function StoresPage() {
             Our Stores
           </h1>
           <p className="text-xs sm:text-sm text-driftwood-600 max-w-2xl mx-auto leading-relaxed">
-            Visit us in person — browse solid wood furniture, coastal décor, nautical accents, boutique apparel, and meet our warm team at either location.
+            Visit us in person to browse solid wood furniture, coastal décor, nautical accents, boutique apparel, and meet our warm team at either location.
           </p>
         </div>
 

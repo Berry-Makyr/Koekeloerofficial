@@ -21,13 +21,13 @@ Inspired by the design of [beachsand.co.za](https://beachsand.co.za/), built for
   - In-store showroom availability status.
   - Tabbed specifications: Description, Dimensions & Materials, Care Instructions, Delivery & Pick-up.
 - **South African E-Commerce Ready**:
-  - Slide-over Cart Drawer with free delivery threshold meter (Free shipping over R1,200).
-  - Promo code discounts (`KOEKELOER10` for 10% off, `WINTER20` for 20% off).
-  - 3-step checkout simulation with South African provinces and postal codes.
+  - Slide-over Cart Drawer with courier delivery options.
+  - Optional promo codes configured from a single source (`data/promotion.ts`). No conflicting seasonal codes are active by default.
+  - Checkout with South African provinces and postal codes.
   - Delivery options: The Courier Guy tracked door-to-door, PostNet, and free in-store collection at Great White Junction Gansbaai.
-  - Payment simulations: PayFast (Card), Ozow Instant EFT, SnapScan.
+  - Payment: PayFast (sandbox until live keys are set on the production deployment) with ITN verification. Ozow and SnapScan are wired but hidden until configured.
 - **Store Showroom Locator**:
-  - Detailed trading hours, Google Maps links, and WhatsApp quick chats for Koekeloer Geskenkwinkel (Shop 2, Great White Junction, Gansbaai).
+  - Trading hours and contact details for Gansbaai and Struisbaai from a single source (`data/stores.ts`).
 - **Social Lookbook & Customer Testimonials**:
   - Direct links to Koekeloer Facebook page photos and community lookbook feed.
 
@@ -73,4 +73,4 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 2. **Deploy to Vercel**:
    - Go to [vercel.com](https://vercel.com).
    - Import your GitHub repository.
-   - Click **Deploy** (no custom environment variables required for preview demo).
+   - Set the environment variables from `.env.example` (database, JWT secrets, PayFast, email), then click **Deploy**. See `TODO-MANUAL.md` for go-live steps.

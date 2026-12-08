@@ -4,37 +4,74 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { 
   X, 
-  Star, 
   Check, 
   ShoppingBag, 
   Heart, 
   Phone, 
   Truck, 
   ShieldCheck, 
-  ArrowRight 
+  ArrowRight,
+  ZoomIn,
 } from 'lucide-react';
+import ImageLightbox from '@/components/ImageLightbox';
 import { useShop } from '@/context/ShopContext';
 import { formatZAR, cn } from '@/lib/utils';
+import { selectedUnitPrice, selectedVariantGallery } from '@/lib/variant-price';
+import { normalizeProductImages } from '@/lib/product-images';
+import { ProductRatingSummary } from '@/components/product/ProductReviews';
+import { whatsappLink } from '@/lib/store-info';
+import { usePublicSettings } from '@/lib/use-store-locations';
 
 export default function QuickViewModal() {
+  const { contact } = usePublicSettings();
   const { quickViewProduct, setQuickViewProduct, addToCart, isInWishlist, toggleWishlist } = useShop();
   const [selectedImage, setSelectedImage] = useState(0);
   const [quantity, setQuantity] = useState(1);
   const [selectedVariants, setSelectedVariants] = useState<Record<string, string>>({});
   const [addedAnimation, setAddedAnimation] = useState(false);
+  const [reviewStats, setReviewStats] = useState<{ averageRating: number; reviewCount: number } | null>(null);
+  const [zoomOpen, setZoomOpen] = useState(false);
+
+  const galleryImages =
+    (quickViewProduct
+      ? selectedVariantGallery(quickViewProduct, selectedVariants)
+      : undefined) ?? normalizeProductImages(quickViewProduct?.images);
 
   useEffect(() => {
     if (quickViewProduct) {
       setSelectedImage(0);
       setQuantity(1);
+      setZoomOpen(false);
+      setReviewStats(null);
       // Initialize default variants
       const initialVariants: Record<string, string> = {};
       quickViewProduct.variants?.forEach((v) => {
-        if (v.options.length > 0) {
-          initialVariants[v.type] = v.options[0];
-        }
+        if (v.options[0]) initialVariants[v.type] = v.options[0].label;
       });
       setSelectedVariants(initialVariants);
+
+      let cancelled = false;
+      (async () => {
+        try {
+          const res = await fetch(
+            `/api/reviews?productId=${encodeURIComponent(quickViewProduct.id)}`,
+            { credentials: 'include' }
+          );
+          if (!res.ok) return;
+          const data = await res.json();
+          if (!cancelled) {
+            setReviewStats({
+              averageRating: data.averageRating || 0,
+              reviewCount: data.reviewCount || 0,
+            });
+          }
+        } catch {
+          // ignore
+        }
+      })();
+      return () => {
+        cancelled = true;
+      };
     }
   }, [quickViewProduct]);
 
@@ -51,9 +88,7 @@ export default function QuickViewModal() {
     }, 700);
   };
 
-  const whatsAppMessage = encodeURIComponent(
-    `Hi Koekeloer! I'm interested in the "${quickViewProduct.name}" (${formatZAR(quickViewProduct.price)}) shown on your website. Is this available at your Gansbaai store?`
-  );
+  const whatsAppMessage = `Hi Koekeloer! I'm interested in the "${quickViewProduct.name}" (${formatZAR(selectedUnitPrice(quickViewProduct, selectedVariants))}) shown on your website. Is this available at your Gansbaai store?`;
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6 animate-in fade-in duration-200">
@@ -80,12 +115,23 @@ export default function QuickViewModal() {
         {/* Left: Product Images */}
         <div className="bg-sand-100/50 p-6 flex flex-col justify-between border-b md:border-b-0 md:border-r border-sand-200 overflow-y-auto">
           <div className="relative aspect-square rounded-xl overflow-hidden bg-white shadow-soft">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={quickViewProduct.images[selectedImage] || quickViewProduct.images[0]}
-              alt={quickViewProduct.name}
-              className="theme-product-photo"
-            />
+            <button
+              type="button"
+              onClick={() => setZoomOpen(true)}
+              className="block w-full h-full"
+              aria-label={`Enlarge photo of ${quickViewProduct.name}`}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={galleryImages[selectedImage] || galleryImages[0]}
+                alt={quickViewProduct.name}
+                className="theme-product-photo"
+              />
+              <span className="absolute bottom-3 left-3 z-10 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white/90 text-[11px] font-semibold text-driftwood-900 shadow pointer-events-none">
+                <ZoomIn className="w-3.5 h-3.5" />
+                Zoom
+              </span>
+            </button>
             {quickViewProduct.badges && quickViewProduct.badges.length > 0 && (
               <div className="absolute top-3 left-3 flex flex-col gap-1.5">
                 {quickViewProduct.badges.map((b) => (
@@ -105,14 +151,14 @@ export default function QuickViewModal() {
           </div>
 
           {/* Thumbnails */}
-          {quickViewProduct.images.length > 1 && (
+          {galleryImages.length > 1 && (
             <div className="flex items-center gap-2 mt-4 overflow-x-auto pb-1">
-              {quickViewProduct.images.map((img, idx) => (
+              {galleryImages.map((img, idx) => (
                 <button
                   key={idx}
                   onClick={() => setSelectedImage(idx)}
                   className={cn(
-                    "w-16 h-16 rounded-lg overflow-hidden border-2 flex-shrink-0 transition",
+                    "w-16 h-16 rounded-lg overflow-hidden border-2 flex-shrink-0 transition bg-white",
                     selectedImage === idx ? "border-coastal-700" : "border-sand-200 opacity-70 hover:opacity-100"
                   )}
                 >
@@ -132,11 +178,12 @@ export default function QuickViewModal() {
               <span className="uppercase tracking-wider font-semibold text-sand-600">
                 {quickViewProduct.category}
               </span>
-              <div className="flex items-center gap-1 text-amber-500">
-                <Star className="w-3.5 h-3.5 fill-amber-400" />
-                <span className="font-bold text-driftwood-800">{quickViewProduct.rating}</span>
-                <span className="text-driftwood-400">({quickViewProduct.reviewCount})</span>
-              </div>
+              {reviewStats ? (
+                <ProductRatingSummary
+                  averageRating={reviewStats.averageRating}
+                  reviewCount={reviewStats.reviewCount}
+                />
+              ) : null}
             </div>
 
             {/* Title */}
@@ -147,7 +194,7 @@ export default function QuickViewModal() {
             {/* Pricing */}
             <div className="flex items-baseline gap-3 mb-4">
               <span className="text-2xl font-bold text-coastal-900">
-                {formatZAR(quickViewProduct.price)}
+                {formatZAR(selectedUnitPrice(quickViewProduct, selectedVariants))}
               </span>
             </div>
 
@@ -165,16 +212,20 @@ export default function QuickViewModal() {
                 <div className="flex flex-wrap gap-2">
                   {v.options.map((opt) => (
                     <button
-                      key={opt}
-                      onClick={() => setSelectedVariants(prev => ({ ...prev, [v.type]: opt }))}
+                      key={opt.id}
+                      onClick={() => {
+                        setSelectedVariants((prev) => ({ ...prev, [v.type]: opt.label }));
+                        setSelectedImage(0);
+                      }}
                       className={cn(
                         "px-3 py-1.5 rounded-lg text-xs font-medium border transition",
-                        selectedVariants[v.type] === opt
+                        selectedVariants[v.type] === opt.label
                           ? "bg-coastal-900 text-white border-coastal-900 shadow-sm"
                           : "bg-white text-driftwood-700 border-sand-300 hover:border-driftwood-500"
                       )}
                     >
-                      {opt}
+                      {opt.label}
+                      {v.options.some((item) => item.price !== opt.price) ? ` · ${formatZAR(opt.price)}` : ''}
                     </button>
                   ))}
                 </div>
@@ -183,10 +234,22 @@ export default function QuickViewModal() {
 
             {/* Stock status indicator */}
             <div className="flex items-center gap-2 text-xs mb-5">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-              <span className="text-emerald-800 font-medium">
-                In Stock at Gansbaai Showroom ({quickViewProduct.stockCount} available)
-              </span>
+              {quickViewProduct.stockStatus === 'out_of_stock' ? (
+                <>
+                  <span className="w-2 h-2 rounded-full bg-terracotta-500" />
+                  <span className="text-terracotta-800 font-medium">Currently out of stock</span>
+                </>
+              ) : (
+                <>
+                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                  <span className="text-emerald-800 font-medium">
+                    In stock
+                    {typeof quickViewProduct.stockCount === 'number'
+                      ? ` (${quickViewProduct.stockCount} available)`
+                      : ''}
+                  </span>
+                </>
+              )}
             </div>
           </div>
 
@@ -232,7 +295,7 @@ export default function QuickViewModal() {
                 ) : (
                   <>
                     <ShoppingBag className="w-4 h-4" />
-                    <span>Add to Cart • {formatZAR(quickViewProduct.price * quantity)}</span>
+                    <span>Add to Cart • {formatZAR(selectedUnitPrice(quickViewProduct, selectedVariants) * quantity)}</span>
                   </>
                 )}
               </button>
@@ -250,7 +313,7 @@ export default function QuickViewModal() {
             {/* Direct WhatsApp and Full Page Links */}
             <div className="flex items-center justify-between text-xs pt-1">
               <a
-                href={`https://wa.me/27787030250?text=${whatsAppMessage}`}
+                href={whatsappLink(contact.whatsapp, whatsAppMessage) || 'https://wa.me/27787030250'}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-emerald-700 hover:text-emerald-800 font-medium flex items-center gap-1.5"
@@ -273,6 +336,14 @@ export default function QuickViewModal() {
         </div>
 
       </div>
+      {zoomOpen && (
+        <ImageLightbox
+          images={galleryImages}
+          startIndex={selectedImage}
+          alt={quickViewProduct.name}
+          onClose={() => setZoomOpen(false)}
+        />
+      )}
     </div>
   );
 }

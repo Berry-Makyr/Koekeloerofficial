@@ -1,116 +1,111 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { 
-  MapPin, 
-  Phone, 
-  Mail, 
-  Clock, 
-  ShieldCheck, 
-  Truck, 
-  RefreshCw, 
-  Heart,
+import {
+  MapPin,
+  Phone,
+  Mail,
   Send,
-  CheckCircle2
+  CheckCircle2,
 } from 'lucide-react';
 import { FacebookIcon, InstagramIcon } from '@/components/common/SocialIcons';
 import { useShop } from '@/context/ShopContext';
+import { formatStoreAddress, whatsappLink } from '@/lib/store-info';
+import { usePublicSettings } from '@/lib/use-store-locations';
+
+const FOOTER_TEXT = 'var(--theme-footer-text, #F4FAFB)';
+const FOOTER_MUTED = 'var(--theme-footer-muted, #C5D7DD)';
 
 export default function Footer() {
-  const { categories, siteContent } = useShop();
+  const { categories, products, siteContent } = useShop();
+  const stockedCategories = categories.filter((category) =>
+    products.some((product) => product.categorySlug === category.slug)
+  );
+  const { stores, social, contact } = usePublicSettings();
   const [email, setEmail] = useState('');
-  const [subscribed, setSubscribed] = useState(false);
+  const [subscribeNote, setSubscribeNote] = useState<string | null>(null);
+  const [paymentBadges, setPaymentBadges] = useState<string[]>(['Secure checkout']);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch('/api/payments/methods', { cache: 'no-store' });
+        const data = await res.json().catch(() => ({}));
+        if (!cancelled && Array.isArray(data.trustBadges) && data.trustBadges.length) {
+          setPaymentBadges(data.trustBadges);
+        }
+      } catch {
+        // keep fallback
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const handleSubscribe = (e: React.FormEvent) => {
     e.preventDefault();
-    if (email.trim()) {
-      setSubscribed(true);
-      setEmail('');
-      setTimeout(() => setSubscribed(false), 5000);
-    }
+    if (!email.trim()) return;
+    // Newsletter backend not wired yet — open mailto instead of fake success
+    const subject = encodeURIComponent('Koekeloer newsletter signup');
+    const body = encodeURIComponent(`Please add me to the newsletter list.\n\nEmail: ${email.trim()}`);
+    const contactEmail = contact.email || stores[0]?.email || 'info@koekeloer.co.za';
+    window.location.href = `mailto:${contactEmail}?subject=${subject}&body=${body}`;
+    setSubscribeNote('Opening your email app to finish signup…');
+    setTimeout(() => setSubscribeNote(null), 5000);
   };
 
+  const linkClass =
+    'transition-opacity hover:opacity-100 opacity-90 underline-offset-2 hover:underline';
+
   return (
-    <footer className="bg-driftwood-900 text-sand-200 pt-16 pb-12 border-t border-driftwood-800">
-      
-      {/* Value Proposition Strip */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-12 border-b border-driftwood-800">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
-          
-          <div className="flex items-start gap-4">
-            <div className="p-3 bg-driftwood-800/80 rounded-xl text-sand-300 flex-shrink-0 border border-driftwood-700">
-              <Truck className="w-6 h-6 text-sand-200" />
-            </div>
-            <div>
-              <h4 className="font-serif text-white font-semibold text-base mb-1">Nationwide Courier</h4>
-              <p className="text-xs text-sand-400 leading-relaxed">
-                Tracked door-to-door delivery across South Africa via The Courier Guy.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-start gap-4">
-            <div className="p-3 bg-driftwood-800/80 rounded-xl text-sand-300 flex-shrink-0 border border-driftwood-700">
-              <ShieldCheck className="w-6 h-6 text-sand-200" />
-            </div>
-            <div>
-              <h4 className="font-serif text-white font-semibold text-base mb-1">40 Years in Retail</h4>
-              <p className="text-xs text-sand-400 leading-relaxed">
-                Founded by Nelia Koekemoer in Gansbaai. Dedicated to serving both sophisticated buyers and everyday homemakers.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-start gap-4">
-            <div className="p-3 bg-driftwood-800/80 rounded-xl text-sand-300 flex-shrink-0 border border-driftwood-700">
-              <RefreshCw className="w-6 h-6 text-sand-200" />
-            </div>
-            <div>
-              <h4 className="font-serif text-white font-semibold text-base mb-1">Handpicked Collections</h4>
-              <p className="text-xs text-sand-400 leading-relaxed">
-                Unique solid wood furniture, organic ceramics, marine artwork, and natural woven décor curated with care.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-start gap-4">
-            <div className="p-3 bg-driftwood-800/80 rounded-xl text-sand-300 flex-shrink-0 border border-driftwood-700">
-              <Heart className="w-6 h-6 text-terracotta-400" />
-            </div>
-            <div>
-              <h4 className="font-serif text-white font-semibold text-base mb-1">Personal Service</h4>
-              <p className="text-xs text-sand-400 leading-relaxed">
-                WhatsApp our in-store team directly for live videos, styling recommendations, or custom orders.
-              </p>
-            </div>
-          </div>
-
-        </div>
+    <footer
+      className="relative overflow-hidden border-t border-white/10"
+      style={{
+        backgroundColor: 'var(--theme-footer-bg, #153542)',
+        color: FOOTER_TEXT,
+        paddingTop: 'var(--footer-spacing, 64px)',
+        paddingBottom: 'calc(var(--footer-spacing, 64px) * 0.75)',
+      }}
+    >
+      <div className="theme-container pb-8 border-b border-white/15 relative z-[1]">
+        <p className="text-xs text-center leading-relaxed" style={{ color: FOOTER_MUTED }}>
+          Nationwide courier · Visit Gansbaai or Struisbaai · WhatsApp the shop
+        </p>
       </div>
 
-      {/* Main Footer Links */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-12 pb-8">
+      {/* Main columns */}
+      <div className="theme-container pt-12 pb-8 relative z-[1]">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10">
-          
-          {/* Brand Col */}
           <div className="lg:col-span-2 space-y-4">
-            <Link href="/" className="inline-block">
-              <span className="font-serif text-2xl tracking-widest text-white uppercase font-semibold">
-                KOEKELOER
-              </span>
-              <span className="block text-[10px] tracking-[0.25em] text-sand-400 uppercase font-medium">
-                Gansbaai & Struisbaai
+            <Link href="/" className="inline-flex items-center gap-3">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/brand/koekeloer-logo.png"
+                alt="Koekeloer"
+                className="brand-logo-footer"
+              />
+              <span
+                className="block text-[10px] tracking-[0.18em] uppercase font-medium leading-relaxed"
+                style={{ color: FOOTER_MUTED }}
+              >
+                Gansbaai
+                <br />
+                & Struisbaai
               </span>
             </Link>
-            <p className="text-xs text-sand-400 leading-relaxed max-w-sm">
-              {                siteContent.footerBio ||
+            <p className="text-xs leading-relaxed max-w-sm" style={{ color: FOOTER_MUTED }}>
+              {siteContent.footerBio ||
                 'A unique lifestyle store that takes you on a voyage of discovery through artisanal gifts, coastal décor, handcrafted solid wood furniture, statement mirrors, carved leather bags, and kitchenware. Visit our store at Shop 2, Great White Junction in Gansbaai, Western Cape.'}
             </p>
 
-            {/* Newsletter */}
             <div className="pt-2">
-              <p className="text-xs font-semibold text-sand-200 uppercase tracking-wider mb-2">
+              <p
+                className="text-xs font-semibold uppercase tracking-wider mb-2"
+                style={{ color: FOOTER_TEXT }}
+              >
                 Join the Koekeloer Club
               </p>
               <form onSubmit={handleSubscribe} className="flex flex-col sm:flex-row gap-2 max-w-sm">
@@ -120,54 +115,68 @@ export default function Footer() {
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="Enter your email address"
                   required
-                  className="bg-driftwood-800 border border-driftwood-700 text-sand-100 placeholder-sand-500 text-xs px-3.5 py-2.5 rounded-lg focus:outline-none focus:border-sand-400 flex-1 min-w-0 w-full"
+                  className="text-xs px-3.5 py-2.5 rounded-lg flex-1 min-w-0 w-full border border-white/20 focus:outline-none focus:border-white/50"
+                  style={{
+                    backgroundColor: 'rgba(255,255,255,0.08)',
+                    color: FOOTER_TEXT,
+                  }}
                 />
                 <button
                   type="submit"
-                  className="bg-coastal-600 hover:bg-coastal-500 text-white px-4 py-2.5 rounded-lg text-xs font-medium transition flex items-center justify-center gap-1.5 flex-shrink-0"
+                  className="px-4 py-2.5 rounded-lg text-xs font-semibold transition flex items-center justify-center gap-1.5 flex-shrink-0"
+                  style={{
+                    backgroundColor: 'var(--theme-primary, #1F5A6E)',
+                    color: 'var(--theme-button-text, #FFFFFF)',
+                  }}
                 >
                   <Send className="w-3.5 h-3.5" />
                   <span>Join</span>
                 </button>
               </form>
-              {subscribed && (
-                <p className="text-xs text-emerald-400 mt-2 flex items-center gap-1">
+              {subscribeNote && (
+                <p className="text-xs mt-2 flex items-center gap-1 text-emerald-300">
                   <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>Thank you! You are subscribed to new arrivals and updates.</span>
+                  <span>{subscribeNote}</span>
                 </p>
               )}
             </div>
 
-            {/* Social icons */}
             <div className="flex items-center gap-3 pt-2">
-              <a
-                href="https://www.facebook.com/koekeloer.winkel"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-8 h-8 rounded-full bg-driftwood-800 hover:bg-coastal-700 flex items-center justify-center text-sand-300 hover:text-white transition"
-                aria-label="Koekeloer Facebook"
-              >
-                <FacebookIcon className="w-4 h-4" />
-              </a>
-              <a
-                href="https://www.instagram.com/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-8 h-8 rounded-full bg-driftwood-800 hover:bg-terracotta-700 flex items-center justify-center text-sand-300 hover:text-white transition"
-                aria-label="Koekeloer Instagram"
-              >
-                <InstagramIcon className="w-4 h-4" />
-              </a>
+              {social.facebook ? (
+                <a
+                  href={social.facebook}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-8 h-8 rounded-full flex items-center justify-center border border-white/15 transition hover:bg-white/10"
+                  style={{ color: FOOTER_TEXT, backgroundColor: 'rgba(255,255,255,0.06)' }}
+                  aria-label="Koekeloer Facebook"
+                >
+                  <FacebookIcon className="w-4 h-4" />
+                </a>
+              ) : null}
+              {social.instagram ? (
+                <a
+                  href={social.instagram}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-8 h-8 rounded-full flex items-center justify-center border border-white/15 transition hover:bg-white/10"
+                  style={{ color: FOOTER_TEXT, backgroundColor: 'rgba(255,255,255,0.06)' }}
+                  aria-label="Koekeloer Instagram"
+                >
+                  <InstagramIcon className="w-4 h-4" />
+                </a>
+              ) : null}
             </div>
           </div>
 
-          {/* Department Links */}
           <div className="space-y-3">
-            <h4 className="font-serif text-white font-semibold text-sm tracking-wide">Shop Collections</h4>
-            <ul className="space-y-2 text-xs text-sand-400">
-              {categories.map((c) => (
+            <h4 className="font-serif font-semibold text-sm tracking-wide" style={{ color: FOOTER_TEXT }}>
+              Shop
+            </h4>
+            <ul className="space-y-2 text-xs" style={{ color: FOOTER_MUTED }}>
+              {stockedCategories.map((c) => (
                 <li key={c.id}>
-                  <Link href={`/shop?category=${c.slug}`} className="hover:text-white transition">
+                  <Link href={`/shop?category=${c.slug}`} className={linkClass} style={{ color: FOOTER_MUTED }}>
                     {c.name}
                   </Link>
                 </li>
@@ -175,41 +184,34 @@ export default function Footer() {
             </ul>
           </div>
 
-          {/* Quick Links & Info */}
           <div className="space-y-3">
-            <h4 className="font-serif text-white font-semibold text-sm tracking-wide">Store & Service</h4>
-            <ul className="space-y-2 text-xs text-sand-400">
+            <h4 className="font-serif font-semibold text-sm tracking-wide" style={{ color: FOOTER_TEXT }}>
+              Store & Service
+            </h4>
+            <ul className="space-y-2 text-xs">
+              {[
+                { href: '/stores', label: 'Store Locations & Hours' },
+                { href: '/about', label: 'About Nelia & Koekeloer Story' },
+                { href: '/contact', label: 'Contact & Inquiries' },
+                { href: '/shop?filter=new', label: 'Fresh Arrivals' },
+                { href: '/account', label: 'My Account & Orders' },
+                { href: '/privacy', label: 'Privacy policy' },
+                { href: '/terms', label: 'Terms of sale' },
+                { href: '/returns', label: 'Returns' },
+              ].map((item) => (
+                <li key={item.href}>
+                  <Link href={item.href} className={linkClass} style={{ color: FOOTER_MUTED }}>
+                    {item.label}
+                  </Link>
+                </li>
+              ))}
               <li>
-                <Link href="/stores" className="hover:text-white transition">
-                  Store Locations & Hours
-                </Link>
-              </li>
-              <li>
-                <Link href="/about" className="hover:text-white transition">
-                  About Nelia & Koekeloer Story
-                </Link>
-              </li>
-              <li>
-                <Link href="/contact" className="hover:text-white transition">
-                  Contact & Inquiries
-                </Link>
-              </li>
-              <li>
-                <Link href="/shop?filter=new" className="hover:text-white transition">
-                  Fresh Arrivals
-                </Link>
-              </li>
-              <li>
-                <Link href="/account" className="hover:text-white transition">
-                  My Account & Orders
-                </Link>
-              </li>
-              <li>
-                <a 
-                  href="https://wa.me/27787030250" 
-                  target="_blank" 
-                  rel="noopener noreferrer" 
-                  className="hover:text-white transition text-emerald-400 flex items-center gap-1"
+                <a
+                  href={whatsappLink(contact.whatsapp, 'Hi Koekeloer Team! I need in-store help.') || 'https://wa.me/27787030250'}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-1 transition hover:opacity-90"
+                  style={{ color: '#6EE7B7' }}
                 >
                   <Phone className="w-3 h-3" />
                   <span>WhatsApp In-Store Help</span>
@@ -218,68 +220,62 @@ export default function Footer() {
             </ul>
           </div>
 
-          {/* Contact Details */}
           <div className="space-y-3">
-            <h4 className="font-serif text-white font-semibold text-sm tracking-wide">Our Stores</h4>
-            <div className="space-y-4 text-xs text-sand-400">
-              <div>
-                <p className="font-semibold text-sand-200 mb-1">Gansbaai</p>
-                <div className="flex items-start gap-2">
-                  <MapPin className="w-4 h-4 text-sand-300 flex-shrink-0 mt-0.5" />
-                  <span>Shop 2, Great White Junction, Main Road, 7220</span>
+            <h4 className="font-serif font-semibold text-sm tracking-wide" style={{ color: FOOTER_TEXT }}>
+              Our Stores
+            </h4>
+            <div className="space-y-4 text-xs" style={{ color: FOOTER_MUTED }}>
+              {stores.map((store) => (
+                <div key={store.id}>
+                  <p className="font-semibold mb-1" style={{ color: FOOTER_TEXT }}>
+                    {store.town}
+                  </p>
+                  <div className="flex items-start gap-2">
+                    <MapPin className="w-4 h-4 flex-shrink-0 mt-0.5" style={{ color: FOOTER_MUTED }} />
+                    <span>{formatStoreAddress(store)}</span>
+                  </div>
+                  <p className="ml-6 mt-1">{store.phone}</p>
                 </div>
-                <p className="ml-6 mt-1">+27 (0)78 703 0250</p>
-              </div>
-              <div>
-                <p className="font-semibold text-sand-200 mb-1">Struisbaai</p>
-                <div className="flex items-start gap-2">
-                  <MapPin className="w-4 h-4 text-sand-300 flex-shrink-0 mt-0.5" />
-                  <span>53 Main Road, Struisbaai, 7285</span>
-                </div>
-                <p className="ml-6 mt-1">+27 (0)71 363 9500</p>
-              </div>
-              <div className="flex items-center gap-2 pt-1 border-t border-driftwood-800">
-                <Mail className="w-4 h-4 text-sand-300 flex-shrink-0" />
-                <span>info@koekeloer.co.za</span>
+              ))}
+              <div className="flex items-center gap-2 pt-1 border-t border-white/15">
+                <Mail className="w-4 h-4 flex-shrink-0" style={{ color: FOOTER_MUTED }} />
+                <span>{stores[0]?.email || 'info@koekeloer.co.za'}</span>
               </div>
             </div>
           </div>
-
         </div>
       </div>
 
-      {/* Bottom Bar with South African Payment Gateways & Copyright */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 border-t border-driftwood-800">
-        <div className="flex flex-col md:flex-row items-center justify-between gap-4 text-xs text-sand-500">
-          <div>
-            <p>© {new Date().getFullYear()} Koekeloer Geskenkwinkel & Décor. All rights reserved.</p>
-            <p className="text-[11px] text-sand-600 mt-0.5">
-              Shop 2, Great White Junction, Main Road, Gansbaai, 7220
+      <div className="theme-container pt-8 border-t border-white/15 relative z-[1]">
+        <div className="flex flex-col md:flex-row items-center justify-between gap-4 text-xs">
+          <div style={{ color: FOOTER_MUTED }}>
+            <p style={{ color: FOOTER_TEXT }}>
+              © {new Date().getFullYear()} Koekeloer Geskenkwinkel & Décor. All rights reserved.
+            </p>
+            <p className="text-[11px] mt-0.5" style={{ color: FOOTER_MUTED }}>
+              {stores[0] ? `${formatStoreAddress(stores[0])}` : 'Shop 2, Great White Junction, Main Road, Gansbaai'}
             </p>
           </div>
 
-          {/* Payment & Security Badges */}
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[11px] text-sand-400 mr-1">Secure SA Payments:</span>
-            <span className="px-2 py-1 bg-driftwood-800 rounded border border-driftwood-700 text-sand-200 font-semibold text-[10px]">
-              PayFast
+            <span className="text-[11px] mr-1" style={{ color: FOOTER_MUTED }}>
+              Secure SA Payments:
             </span>
-            <span className="px-2 py-1 bg-driftwood-800 rounded border border-driftwood-700 text-sand-200 font-semibold text-[10px]">
-              Ozow Instant EFT
-            </span>
-            <span className="px-2 py-1 bg-driftwood-800 rounded border border-driftwood-700 text-sand-200 font-semibold text-[10px]">
-              Visa / Mastercard
-            </span>
-            <span className="px-2 py-1 bg-driftwood-800 rounded border border-driftwood-700 text-sand-200 font-semibold text-[10px]">
-              SnapScan
-            </span>
-            <span className="px-2 py-1 bg-driftwood-800 rounded border border-driftwood-700 text-sand-200 font-semibold text-[10px]">
-              Courier Guy
-            </span>
+            {[...paymentBadges, 'Courier Guy'].map((label) => (
+              <span
+                key={label}
+                className="px-2 py-1 rounded border border-white/15 text-[10px] font-semibold"
+                style={{
+                  backgroundColor: 'rgba(255,255,255,0.08)',
+                  color: FOOTER_TEXT,
+                }}
+              >
+                {label}
+              </span>
+            ))}
           </div>
         </div>
       </div>
-
     </footer>
   );
 }

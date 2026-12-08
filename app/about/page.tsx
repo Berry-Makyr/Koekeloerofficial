@@ -1,5 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
+import type { Metadata } from 'next';
 import { 
   Heart, 
   Award, 
@@ -7,11 +8,16 @@ import {
   Truck, 
   ArrowRight,
 } from 'lucide-react';
+import { buildPageMetadata, getPersistedSeo } from '@/lib/seo-server';
 
-export const metadata = {
-  title: 'Our Story & Heritage | Koekeloer Gansbaai',
-  description: 'Learn how Nelia Koekemoer founded Koekeloer in 2012 in Gansbaai, growing into a beloved Western Cape décor emporium with 40 years of retail experience.',
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const seo = await getPersistedSeo();
+  return buildPageMetadata({
+    seo,
+    page: seo.pages.about,
+    path: '/about',
+  });
+}
 
 export default function AboutPage() {
   return (
@@ -50,7 +56,7 @@ export default function AboutPage() {
             </h2>
             
             <p>
-              In <strong>2012</strong>, Koekeloer first opened its welcoming doors in Gansbaai at the <em>Great White Junction</em>. Today we welcome visitors at our Gansbaai flagship and our Struisbaai store on Main Road — both lifestyle emporiums for coastal living.
+              In <strong>2012</strong>, Koekeloer first opened its welcoming doors in Gansbaai at the <em>Great White Junction</em>. Today we welcome visitors at our Gansbaai flagship and our Struisbaai store on Main Road, both lifestyle emporiums for coastal living.
             </p>
 
             <p>

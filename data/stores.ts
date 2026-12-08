@@ -1,4 +1,4 @@
-import { StoreLocation, Review } from '@/types';
+import { StoreLocation, StoreTestimonial } from '@/types';
 
 export const stores: StoreLocation[] = [
   {
@@ -43,7 +43,7 @@ export const stores: StoreLocation[] = [
       publicHolidays: '09:00 – 13:00',
     },
     features: [
-      'Lifestyle Emporium — Gifts, Décor & Furniture',
+      'Lifestyle Emporium: Gifts, Décor & Furniture',
       'Boutique Apparel, Shoes, Jewellery & Accessories',
       'Home Linen, Kitchenware, Ceramics & Lighting',
       'Art, Mirrors & Coastal Nautical Accents',
@@ -55,7 +55,7 @@ export const stores: StoreLocation[] = [
   },
 ];
 
-export const customerReviews: Review[] = [
+export const customerReviews: StoreTestimonial[] = [
   {
     id: 'rev-01',
     author: 'Zelna Botma',

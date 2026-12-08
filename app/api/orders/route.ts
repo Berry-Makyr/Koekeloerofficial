@@ -18,6 +18,8 @@ import {
 } from '@/lib/delivery';
 import { getOrderLifecycleStatus } from '@/lib/order-lifecycle';
 import { assertSameOriginMutation } from '@/lib/safe-url';
+import { jsonNoStore } from '@/lib/http';
+import { idempotencyDecision, toCustomerOrder } from '@/lib/order-public';
 import { createProviderCheckout } from '@/lib/payments/create-checkout';
 import {
   isAnyPaymentProviderRequired,
@@ -50,7 +52,7 @@ export async function GET(req: NextRequest) {
 
     if (scope === 'admin') {
       if (!admin) {
-        return NextResponse.json({ error: 'UNAUTHORIZED: Admin access required' }, { status: 401 });
+        return jsonNoStore({ error: 'UNAUTHORIZED: Admin access required' }, { status: 401 });
       }
 
       const where: { fulfillmentStatus?: FulfillmentStatus } = {};
@@ -64,19 +66,19 @@ export async function GET(req: NextRequest) {
           include: { items: true, payments: true },
           orderBy: { createdAt: 'desc' },
         });
-        return NextResponse.json({
+        return jsonNoStore({
           orders: orders.map((o) => ({
             ...o,
             lifecycleStatus: getOrderLifecycleStatus(o),
           })),
         });
       } catch {
-        return NextResponse.json({ orders: [] });
+        return jsonNoStore({ orders: [] });
       }
     }
 
     if (!customer) {
-      return NextResponse.json({ error: 'UNAUTHORIZED: Please sign in' }, { status: 401 });
+      return jsonNoStore({ error: 'UNAUTHORIZED: Please sign in' }, { status: 401 });
     }
 
     const email = customer.email.toLowerCase().trim();
@@ -93,23 +95,19 @@ export async function GET(req: NextRequest) {
         where: orderWhere,
         include: {
           items: true,
-          payments: true,
         },
         orderBy: { createdAt: 'desc' },
       });
 
-      return NextResponse.json({
-        orders: orders.map((o) => ({
-          ...o,
-          lifecycleStatus: getOrderLifecycleStatus(o),
-        })),
+      return jsonNoStore({
+        orders: orders.map((o) => toCustomerOrder(o)),
       });
     } catch {
-      return NextResponse.json({ orders: [] });
+      return jsonNoStore({ orders: [] });
     }
   } catch (error) {
     console.error('Error fetching orders:', error);
-    return NextResponse.json({ error: 'Failed to fetch orders' }, { status: 500 });
+    return jsonNoStore({ error: 'Failed to fetch orders' }, { status: 500 });
   }
 }
 
@@ -200,7 +198,37 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const order = await prisma.$transaction(async (tx) => {
+    const checkoutEmail = validatedData.customerEmail.toLowerCase().trim();
+
+    const loadByIdempotencyKey = async () => {
+      if (!validatedData.idempotencyKey) return null;
+      return prisma.order.findUnique({
+        where: { idempotencyKey: validatedData.idempotencyKey },
+        include: { items: true, payments: true },
+      });
+    };
+
+    const existingCheckout = await loadByIdempotencyKey();
+    const priorDecision = idempotencyDecision(existingCheckout, checkoutEmail);
+    if (priorDecision === 'mismatch') {
+      return jsonNoStore({ error: 'Checkout could not be resumed.' }, { status: 409 });
+    }
+    if (priorDecision === 'consumed') {
+      return jsonNoStore(
+        {
+          error: 'This checkout was already finished. Start a new checkout to order again.',
+          code: 'idempotency_consumed',
+        },
+        { status: 409 }
+      );
+    }
+
+    let order = priorDecision === 'resume' ? existingCheckout : null;
+    let createdNow = false;
+
+    if (!order) {
+    try {
+    order = await prisma.$transaction(async (tx) => {
       await reserveStockForItems(
         tx,
         quote.items.map((item) => ({
@@ -241,8 +269,9 @@ export async function POST(req: NextRequest) {
       return tx.order.create({
         data: {
           orderNumber,
+          idempotencyKey: validatedData.idempotencyKey || null,
           userId: user?.id || null,
-          customerEmail: validatedData.customerEmail.toLowerCase().trim(),
+          customerEmail: checkoutEmail,
           customerPhone: validatedData.customerPhone.trim(),
           customerName: validatedData.customerName.trim(),
           subtotal: quote.subtotal,
@@ -287,6 +316,34 @@ export async function POST(req: NextRequest) {
         },
       });
     });
+    createdNow = true;
+    } catch (createError: unknown) {
+      const code = (createError as { code?: string })?.code;
+      if (code === 'P2002' && validatedData.idempotencyKey) {
+        const raced = await loadByIdempotencyKey();
+        const racedDecision = idempotencyDecision(raced, checkoutEmail);
+        if (racedDecision === 'resume' && raced) {
+          order = raced;
+        } else if (racedDecision === 'consumed') {
+          return jsonNoStore(
+            {
+              error: 'This checkout was already finished. Start a new checkout to order again.',
+              code: 'idempotency_consumed',
+            },
+            { status: 409 }
+          );
+        } else {
+          throw createError;
+        }
+      } else {
+        throw createError;
+      }
+    }
+    }
+
+    if (!order) {
+      return jsonNoStore({ error: 'Failed to place order' }, { status: 500 });
+    }
 
     const statusToken = await signOrderStatusToken(order.orderNumber);
     const lifecycleStatus = getOrderLifecycleStatus(order);
@@ -345,7 +402,7 @@ export async function POST(req: NextRequest) {
         console.error('Payment provider checkout error:', providerError);
         // Leave order PENDING so stock stays reserved; buyer can retry or contact shop
         await recordAdminLoginFailure(req, 'checkout-order');
-        return NextResponse.json(
+        return jsonNoStore(
           {
             error:
               providerError instanceof Error
@@ -364,6 +421,7 @@ export async function POST(req: NextRequest) {
     }
 
     try {
+      if (!createdNow) throw new Error('skip');
       await createAuditLog({
         userId: user?.id || null,
         action: 'ORDER_CREATED_PENDING_PAYMENT',
@@ -382,10 +440,10 @@ export async function POST(req: NextRequest) {
       // best-effort
     }
 
-    return NextResponse.json(
+    return jsonNoStore(
       {
         message: provider
-          ? `Order created — complete payment with ${provider}`
+          ? `Order created. Complete payment with ${provider}`
           : 'Order created and awaiting payment configuration',
         order: {
           id: order.id,

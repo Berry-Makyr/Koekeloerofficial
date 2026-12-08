@@ -9,7 +9,7 @@
     "build": "prisma generate && next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "tsx --test tests/shop-order.test.mts"
+    "test": "tsx --test tests/production-guards.test.mts tests/product-sheet.test.mts tests/payments-live-mode.test.mts tests/shop-order.test.mts"
   },
   "keywords": [],
   "author": "",
@@ -17,16 +17,17 @@
   "type": "commonjs",
   "dependencies": {
     "@prisma/client": "^6.4.1",
+    "@vercel/blob": "^2.9.0",
     "bcryptjs": "^3.0.3",
     "canvas-confetti": "^1.9.4",
     "clsx": "^2.1.1",
     "jose": "^6.2.10",
     "lucide-react": "^1.35.0",
-    "next": "^15.5.24",
+    "next": "^15.5.29",
     "react": "19.0.0",
     "react-dom": "19.0.0",
     "tailwind-merge": "^3.6.0",
-    "zod": "^4.5.4"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/bcryptjs": "^2.4.6",

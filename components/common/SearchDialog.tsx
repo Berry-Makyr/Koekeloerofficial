@@ -46,7 +46,9 @@ export default function SearchDialog() {
         return (
           p.name.toLowerCase().includes(q) ||
           p.category.toLowerCase().includes(q) ||
+          (p.subcategory || '').toLowerCase().includes(q) ||
           p.description.toLowerCase().includes(q) ||
+          (p.shortDescription || '').toLowerCase().includes(q) ||
           p.tags.some((t) => t.toLowerCase().includes(q))
         );
       });

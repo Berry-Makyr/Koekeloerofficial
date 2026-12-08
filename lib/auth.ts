@@ -3,9 +3,12 @@ import { SignJWT, jwtVerify } from 'jose';
 import { cookies } from 'next/headers';
 import prisma from './prisma';
 import { UserRole, UserStatus } from '@prisma/client';
+import { resolveJwtSecret } from './security';
 
-const JWT_SECRET = new TextEncoder().encode(
-  process.env.JWT_SECRET || 'koekeloer_production_secret_key_change_in_env_2026'
+const JWT_SECRET = resolveJwtSecret(
+  process.env.JWT_SECRET,
+  'JWT_SECRET',
+  'koekeloer_customer_dev_only_secret_change_me'
 );
 
 const SESSION_COOKIE_NAME = 'kkl_session';
@@ -89,22 +92,14 @@ export async function getCurrentUser() {
       if (user && user.status === UserStatus.ACTIVE) {
         return user;
       }
-    } catch {
-      // Database connection fallback — return session payload
-    }
 
-    const nameParts = (session.name || 'Customer User').split(' ');
-    return {
-      id: session.userId,
-      email: session.email,
-      firstName: nameParts[0] || 'Customer',
-      lastName: nameParts.slice(1).join(' ') || '',
-      phone: '',
-      role: session.role || UserRole.CUSTOMER,
-      status: UserStatus.ACTIVE,
-      emailVerified: false,
-      createdAt: new Date(),
-    };
+      // Suspended / missing user — do not invent an ACTIVE session from JWT
+      return null;
+    } catch (dbError) {
+      // Fail closed: never treat JWT claims as an ACTIVE user when DB is unreachable
+      console.error('getCurrentUser DB error — denying session:', dbError);
+      return null;
+    }
   } catch (error) {
     console.error('Error fetching current user:', error);
     return null;

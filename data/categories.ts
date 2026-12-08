@@ -48,7 +48,7 @@ export const categories: Category[] = [
     slug: 'paintings',
     description: 'Original canvas artwork and coastal-inspired art to give your walls a breezy new story.',
     image: IMG.paintings,
-    itemCount: 42,
+    itemCount: 43,
     featured: true,
   },
   {
@@ -75,7 +75,7 @@ export const categories: Category[] = [
     slug: 'decor',
     description: 'Woven baskets, planters, candles, and artisanal accents that capture coastal charm.',
     image: IMG.decor,
-    itemCount: 153,
+    itemCount: 152,
     featured: true,
   },
   {

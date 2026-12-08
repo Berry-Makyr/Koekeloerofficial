@@ -2,9 +2,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { requireAdminAuth } from '@/lib/admin-auth';
 import { createAuditLog } from '@/lib/audit';
+import { ProductAdminUpdateSchema } from '@/lib/admin-validators';
+import { sanitizeMediaUrl } from '@/lib/safe-url';
+import { auditUserId } from '@/lib/admin-http';
 
 export async function GET(
-  req: NextRequest,
+  _req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
@@ -12,6 +15,7 @@ export async function GET(
 
     const product = await prisma.product.findFirst({
       where: {
+        isActive: true,
         OR: [{ id }, { slug: id }],
       },
       include: {
@@ -26,13 +30,18 @@ export async function GET(
       return NextResponse.json({ error: 'Product not found' }, { status: 404 });
     }
 
-    return NextResponse.json({ product });
+    const { mapDbProductToStorefront } = await import('@/lib/map-product');
+    return NextResponse.json({ product: mapDbProductToStorefront(product) });
   } catch (error) {
     console.error('Error fetching product:', error);
     return NextResponse.json({ error: 'Failed to fetch product' }, { status: 500 });
   }
 }
 
+/**
+ * Legacy update path — prefer PUT /api/admin/products/[id].
+ * Stock changes must go through inventory APIs (totalStock ignored here).
+ */
 export async function PUT(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -41,6 +50,7 @@ export async function PUT(
     const user = await requireAdminAuth('STAFF');
     const { id } = await params;
     const body = await req.json();
+    const validated = ProductAdminUpdateSchema.parse(body);
 
     const previousProduct = await prisma.product.findUnique({
       where: { id },
@@ -50,29 +60,22 @@ export async function PUT(
       return NextResponse.json({ error: 'Product not found' }, { status: 404 });
     }
 
+    const {
+      totalStock: _ignoredStock,
+      images,
+      ...rest
+    } = validated as typeof validated & { totalStock?: number };
+
+    const safeImages = images?.map((img) => sanitizeMediaUrl(img, '')).filter(Boolean);
+
     const updatedProduct = await prisma.product.update({
       where: { id },
       data: {
-        name: body.name !== undefined ? body.name : undefined,
-        slug: body.slug !== undefined ? body.slug : undefined,
-        sku: body.sku !== undefined ? body.sku : undefined,
-        description: body.description !== undefined ? body.description : undefined,
-        shortDescription: body.shortDescription !== undefined ? body.shortDescription : undefined,
-        categoryId: body.categoryId !== undefined ? body.categoryId : undefined,
-        price: body.price !== undefined ? Number(body.price) : undefined,
-        originalPrice: body.originalPrice !== undefined ? (body.originalPrice ? Number(body.originalPrice) : null) : undefined,
-        images: body.images !== undefined ? body.images : undefined,
-        badges: body.badges !== undefined ? body.badges : undefined,
-        tags: body.tags !== undefined ? body.tags : undefined,
-        dimensions: body.dimensions !== undefined ? body.dimensions : undefined,
-        materials: body.materials !== undefined ? body.materials : undefined,
-        careInstructions: body.careInstructions !== undefined ? body.careInstructions : undefined,
-        origin: body.origin !== undefined ? body.origin : undefined,
-        isActive: body.isActive !== undefined ? body.isActive : undefined,
-        isFeatured: body.isFeatured !== undefined ? body.isFeatured : undefined,
-        isNewArrival: body.isNewArrival !== undefined ? body.isNewArrival : undefined,
-        isSale: body.isSale !== undefined ? body.isSale : undefined,
-        totalStock: body.totalStock !== undefined ? Number(body.totalStock) : undefined,
+        ...rest,
+        ...(safeImages ? { images: safeImages } : {}),
+        ...(validated.slug !== undefined
+          ? { slug: validated.slug.trim().toLowerCase() }
+          : {}),
       },
       include: {
         category: true,
@@ -81,26 +84,37 @@ export async function PUT(
     });
 
     await createAuditLog({
-      userId: user.id,
+      userId: auditUserId(user.id),
       action: 'PRODUCT_UPDATED',
       entityType: 'Product',
       entityId: id,
-      previousValue: previousProduct,
-      newValue: updatedProduct,
+      previousValue: { id: previousProduct.id, price: previousProduct.price },
+      newValue: { id: updatedProduct.id, price: updatedProduct.price },
       ipAddress: req.headers.get('x-forwarded-for') || null,
       userAgent: req.headers.get('user-agent') || null,
     });
 
     return NextResponse.json({ message: 'Product updated successfully', product: updatedProduct });
-  } catch (error: any) {
-    if (error.message.startsWith('UNAUTHORIZED') || error.message.startsWith('FORBIDDEN')) {
-      return NextResponse.json({ error: error.message }, { status: error.message.startsWith('UNAUTHORIZED') ? 401 : 403 });
+  } catch (error: unknown) {
+    const err = error as { message?: string; name?: string; errors?: Array<{ message?: string }> };
+    if (err.message?.startsWith('UNAUTHORIZED') || err.message?.startsWith('FORBIDDEN')) {
+      return NextResponse.json(
+        { error: err.message },
+        { status: err.message.startsWith('UNAUTHORIZED') ? 401 : 403 }
+      );
+    }
+    if (err.name === 'ZodError') {
+      return NextResponse.json(
+        { error: err.errors?.[0]?.message || 'Invalid product data' },
+        { status: 400 }
+      );
     }
     console.error('Error updating product:', error);
     return NextResponse.json({ error: 'Failed to update product' }, { status: 500 });
   }
 }
 
+/** Soft-deactivate only — never hard-delete (preserves order history). */
 export async function DELETE(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -117,27 +131,32 @@ export async function DELETE(
       return NextResponse.json({ error: 'Product not found' }, { status: 404 });
     }
 
-    // Soft-delete or hard-delete
-    await prisma.product.delete({
+    const updated = await prisma.product.update({
       where: { id },
+      data: { isActive: false },
     });
 
     await createAuditLog({
-      userId: user.id,
-      action: 'PRODUCT_DELETED',
+      userId: auditUserId(user.id),
+      action: 'PRODUCT_DEACTIVATED',
       entityType: 'Product',
       entityId: id,
-      previousValue: previousProduct,
+      previousValue: { isActive: previousProduct.isActive },
+      newValue: { isActive: updated.isActive },
       ipAddress: req.headers.get('x-forwarded-for') || null,
       userAgent: req.headers.get('user-agent') || null,
     });
 
-    return NextResponse.json({ message: 'Product deleted successfully' });
-  } catch (error: any) {
-    if (error.message.startsWith('UNAUTHORIZED') || error.message.startsWith('FORBIDDEN')) {
-      return NextResponse.json({ error: error.message }, { status: error.message.startsWith('UNAUTHORIZED') ? 401 : 403 });
+    return NextResponse.json({ message: 'Product deactivated successfully' });
+  } catch (error: unknown) {
+    const err = error as { message?: string };
+    if (err.message?.startsWith('UNAUTHORIZED') || err.message?.startsWith('FORBIDDEN')) {
+      return NextResponse.json(
+        { error: err.message },
+        { status: err.message.startsWith('UNAUTHORIZED') ? 401 : 403 }
+      );
     }
-    console.error('Error deleting product:', error);
-    return NextResponse.json({ error: 'Failed to delete product' }, { status: 500 });
+    console.error('Error deactivating product:', error);
+    return NextResponse.json({ error: 'Failed to deactivate product' }, { status: 500 });
   }
 }

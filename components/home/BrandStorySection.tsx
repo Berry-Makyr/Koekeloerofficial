@@ -12,12 +12,13 @@ export default function BrandStorySection() {
   if (!story) return null;
 
   return (
-    <section className="py-12 sm:py-16 lg:py-24 bg-sand-50 overflow-hidden">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <section className="py-12 sm:py-16 lg:py-20 bg-[linear-gradient(180deg,var(--theme-bg)_0%,rgba(223,240,245,0.45)_55%,var(--theme-bg)_100%)] overflow-hidden">
+      <div className="theme-container">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 sm:gap-12 lg:gap-16 items-center">
           
           {/* Left: Image Collage */}
           <div className="grid grid-cols-2 gap-3 sm:gap-4 relative overflow-hidden">
+            <div className="absolute inset-x-6 top-6 h-24 bg-coastal-100/50 blur-3xl rounded-full pointer-events-none" />
             <div className="space-y-4">
               <div className="rounded-2xl overflow-hidden shadow-soft aspect-[4/5] bg-sand-200">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -57,7 +58,7 @@ export default function BrandStorySection() {
             </div>
 
             {/* Experience badge */}
-            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-coastal-900 text-sand-100 p-3 sm:p-5 rounded-xl sm:rounded-2xl shadow-xl text-center border-2 sm:border-4 border-sand-50 w-[120px] sm:w-auto">
+            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-[linear-gradient(180deg,var(--theme-primary),var(--theme-heading))] text-sand-100 p-3 sm:p-5 rounded-xl sm:rounded-2xl shadow-xl text-center border-2 sm:border-4 border-white/80 w-[120px] sm:w-auto">
               <span className="block font-serif text-xl sm:text-3xl font-bold text-white">{story.yearsBadge || '40+'}</span>
               <span className="block text-[9px] sm:text-[11px] uppercase tracking-wider font-semibold text-sand-300 leading-tight">
                 {story.yearsText || 'Years of Retail Heritage'}
@@ -68,10 +69,14 @@ export default function BrandStorySection() {
           {/* Right: Story Content */}
           <div className="space-y-6">
             <div className="space-y-2">
-              <span className="text-xs uppercase tracking-[0.2em] font-semibold text-sand-600">
-                {story.tag || 'Our Story • Since 2012'}
-              </span>
-              <h2 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-bold text-driftwood-950 leading-tight">
+              <div className="flex items-center gap-3">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/brand/koekeloer-logo.png" alt="" className="brand-logo-mark" />
+                <span className="text-xs uppercase tracking-[0.24em] font-semibold text-coastal-700">
+                  {story.tag || 'Our Story • Since 2012'}
+                </span>
+              </div>
+              <h2 className="heading-section font-serif text-[1.65rem] sm:text-[1.85rem] lg:text-[2.05rem] text-driftwood-950 leading-tight">
                 {story.title || 'A Journey of Coastal Discovery in the Overberg'}
               </h2>
             </div>
@@ -87,7 +92,7 @@ export default function BrandStorySection() {
             {/* Feature Points */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
               {story.features?.map((feat, idx) => (
-                <div key={idx} className="flex items-start gap-3">
+                <div key={idx} className="flex items-start gap-3 rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-surface)]/80 p-4 shadow-soft">
                   <CheckCircle2 className="w-5 h-5 text-coastal-700 flex-shrink-0 mt-0.5" />
                   <div>
                     <h4 className="font-semibold text-xs sm:text-sm text-driftwood-950">{feat.title}</h4>
@@ -108,7 +113,7 @@ export default function BrandStorySection() {
 
               <Link
                 href="/stores"
-                className="bg-white hover:bg-sand-100 text-driftwood-900 font-semibold text-xs sm:text-sm px-6 py-3.5 rounded-xl border border-sand-300 transition"
+                className="bg-white/90 hover:bg-white text-driftwood-900 font-semibold text-xs sm:text-sm px-6 py-3.5 rounded-xl border border-sand-300 transition shadow-soft"
               >
                 <span>{story.secondaryCtaText || 'Visit Our Store'}</span>
               </Link>

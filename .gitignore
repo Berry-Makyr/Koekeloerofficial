@@ -24,7 +24,16 @@ yarn-debug.log*
 yarn-error.log*
 
 # local env files
+.env
+.env.*
+!.env.example
 .env*.local
+
+# uploaded admin images
+/public/uploads
+
+# Local archive of unused Facebook dump images (not deployed)
+/archive/
 
 # vercel
 .vercel
@@ -32,5 +41,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# local WordPress runtime
+/wordpress/.env
+/wordpress/import/
 
 .vercel

@@ -18,6 +18,7 @@ import {
   Calendar
 } from 'lucide-react';
 import { formatZAR, cn } from '@/lib/utils';
+import { sanitizeHref } from '@/lib/safe-url';
 
 export default function AccountDashboardPage() {
   const router = useRouter();
@@ -202,13 +203,34 @@ export default function AccountDashboardPage() {
                 <div key={order.id} className="bg-white rounded-3xl p-6 sm:p-8 border border-sand-200 shadow-soft space-y-6">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-sand-100 gap-3">
                     <div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-mono text-sm font-bold text-driftwood-950">{order.orderNumber}</span>
-                        <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-300">
-                          {order.paymentStatus}
+                        <span
+                          className={cn(
+                            'text-[11px] font-bold px-2.5 py-0.5 rounded-full border',
+                            order.paymentStatus === 'PAID'
+                              ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                              : order.paymentStatus === 'FAILED'
+                                ? 'bg-terracotta-50 text-terracotta-800 border-terracotta-300'
+                                : 'bg-amber-50 text-amber-900 border-amber-300'
+                          )}
+                        >
+                          {order.paymentStatus === 'PAID'
+                            ? 'Paid'
+                            : order.paymentStatus === 'FAILED'
+                              ? 'Payment failed'
+                              : 'Awaiting payment'}
                         </span>
                         <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-coastal-50 text-coastal-900 border border-coastal-300">
-                          {order.fulfillmentStatus}
+                          {order.fulfillmentStatus === 'PROCESSING'
+                            ? 'Preparing'
+                            : order.fulfillmentStatus === 'SHIPPED'
+                              ? 'Shipped'
+                              : order.fulfillmentStatus === 'DELIVERED'
+                                ? 'Delivered'
+                                : order.fulfillmentStatus === 'READY_FOR_PICKUP'
+                                  ? 'Ready for pickup'
+                                  : 'Not fulfilled yet'}
                         </span>
                       </div>
                       <p className="text-xs text-driftwood-500 mt-1 flex items-center gap-1">
@@ -218,10 +240,39 @@ export default function AccountDashboardPage() {
                     </div>
 
                     <div className="text-right">
-                      <span className="text-xs text-driftwood-500 block">Total Paid</span>
+                      <span className="text-xs text-driftwood-500 block">
+                        {order.paymentStatus === 'PAID' ? 'Total paid' : 'Order total'}
+                      </span>
                       <span className="font-serif text-xl font-bold text-coastal-950">{formatZAR(order.totalAmount)}</span>
                     </div>
                   </div>
+
+                  {order.paymentStatus === 'PENDING' && (
+                    <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-950 space-y-1">
+                      <p className="font-semibold">What happens next?</p>
+                      <p className="leading-relaxed text-amber-900/90">
+                        We’re waiting for PayFast to confirm this payment. That usually takes a few seconds
+                        after a successful checkout. Once confirmed, status becomes <strong>Paid</strong> and
+                        our team prepares your order for courier or store pickup. If you already paid and this
+                        still shows awaiting after a few minutes, WhatsApp us with your order number.
+                      </p>
+                    </div>
+                  )}
+
+                  {order.paymentStatus === 'PAID' &&
+                    (order.fulfillmentStatus === 'UNFULFILLED' ||
+                      order.fulfillmentStatus === 'PROCESSING') && (
+                    <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-950 space-y-1">
+                      <p className="font-semibold flex items-center gap-1.5">
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        Payment received
+                      </p>
+                      <p className="leading-relaxed text-emerald-900/90">
+                        Your order is with the Koekeloer team. We’ll update this page when it’s packed,
+                        ready for pickup, or handed to the courier, and email you with tracking when available.
+                      </p>
+                    </div>
+                  )}
 
                   {/* Items list */}
                   <div className="divide-y divide-sand-100">
@@ -252,10 +303,15 @@ export default function AccountDashboardPage() {
                     <div className="p-4 bg-coastal-50/60 rounded-2xl border border-coastal-200 flex items-center justify-between text-xs">
                       <div className="flex items-center gap-2 text-coastal-950 font-semibold">
                         <Truck className="w-4 h-4 text-coastal-700" />
-                        <span>Tracking: {order.courierName || 'The Courier Guy'} — <strong>{order.trackingNumber}</strong></span>
+                        <span>Tracking: {order.courierName || 'The Courier Guy'}: <strong>{order.trackingNumber}</strong></span>
                       </div>
-                      {order.trackingUrl && (
-                        <a href={order.trackingUrl} target="_blank" rel="noopener noreferrer" className="text-coastal-800 underline font-bold">
+                      {order.trackingUrl && sanitizeHref(order.trackingUrl, '') && (
+                        <a
+                          href={sanitizeHref(order.trackingUrl)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-coastal-800 underline font-bold"
+                        >
                           Track Parcel →
                         </a>
                       )}

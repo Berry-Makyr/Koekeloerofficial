@@ -3,16 +3,15 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { 
-  Eye, 
   ShoppingBag, 
   Heart, 
-  Star, 
   Check, 
-  Phone 
 } from 'lucide-react';
 import { Product } from '@/types';
 import { useShop } from '@/context/ShopContext';
 import { formatZAR, cn } from '@/lib/utils';
+import { normalizeProductImages, productHoverImage } from '@/lib/product-images';
+import { priceStartsFrom } from '@/lib/variant-price';
 
 interface ProductCardProps {
   product: Product;
@@ -20,11 +19,19 @@ interface ProductCardProps {
 }
 
 export default function ProductCard({ product }: ProductCardProps) {
-  const { setQuickViewProduct, addToCart, isInWishlist, toggleWishlist } = useShop();
+  const { setQuickViewProduct, addToCart, isInWishlist, toggleWishlist, themeConfig } =
+    useShop();
   const [isHovered, setIsHovered] = useState(false);
   const [added, setAdded] = useState(false);
 
   const isFavorite = isInWishlist(product.id);
+  const images = normalizeProductImages(product.images);
+  const primaryImage = images[0] || product.images?.[0] || '';
+  const hoverImage = productHoverImage(images);
+  const onSale =
+    typeof product.originalPrice === 'number' &&
+    product.originalPrice > product.price;
+  const extraBadge = product.badges?.[0];
 
   const handleQuickAdd = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -41,12 +48,6 @@ export default function ProductCard({ product }: ProductCardProps) {
     setTimeout(() => setAdded(false), 1200);
   };
 
-  const handleQuickView = (e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setQuickViewProduct(product);
-  };
-
   const handleWishlist = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
@@ -55,28 +56,36 @@ export default function ProductCard({ product }: ProductCardProps) {
 
   return (
     <div 
-      className="group relative flex flex-col bg-white rounded-2xl overflow-hidden border border-sand-200/80 shadow-soft hover:shadow-lift transition-all duration-300"
+      className={cn(
+        'group relative flex flex-col overflow-hidden border transition-all duration-300 theme-card',
+        themeConfig.productCard.hoverLift && 'hover:-translate-y-0.5',
+        !themeConfig.productCard.shadow && 'shadow-none'
+      )}
+      style={{ borderRadius: 'var(--radius-card)' }}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >
       {/* Image & Badges Container */}
-      <div className="relative aspect-square w-full bg-sand-100/60 overflow-hidden">
+      <div
+        className="relative w-full overflow-hidden theme-product-media"
+        style={{ borderRadius: 0 }}
+      >
         
         {/* Main Product Image with hover transition */}
-        <Link href={`/shop/${product.slug}`} className="block w-full h-full">
+        <Link href={`/shop/${encodeURIComponent(product.slug)}`} className="block w-full h-full">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={product.images[0]}
+            src={primaryImage}
             alt={product.name}
             className={cn(
               "theme-product-photo transition-opacity duration-700 ease-out",
-              isHovered && product.images[1] ? "opacity-0" : "opacity-100"
+              isHovered && hoverImage ? "opacity-0" : "opacity-100"
             )}
           />
-          {product.images[1] && (
+          {hoverImage && (
             // eslint-disable-next-line @next/next/no-img-element
             <img
-              src={product.images[1]}
+              src={hoverImage}
               alt={`${product.name} alternate view`}
               className={cn(
                 "theme-product-photo absolute inset-0 transition-opacity duration-700 ease-out",
@@ -88,57 +97,29 @@ export default function ProductCard({ product }: ProductCardProps) {
 
         {/* Badges */}
         <div className="absolute top-3 left-3 flex flex-col gap-1.5 z-10 pointer-events-none">
-          {product.badges?.map((badge) => (
+          {onSale && <span className="theme-sale-badge">Sale</span>}
+          {extraBadge && (
             <span
-              key={badge}
               className={cn(
-                "px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider shadow-sm",
-                badge === 'Handmade' ? 'bg-coastal-900 text-sand-100' :
-                badge === 'New' ? 'bg-sage-700 text-white' :
-                badge === 'Best Seller' ? 'bg-amber-600 text-white' : 'bg-driftwood-800 text-white'
+                "px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider shadow-sm",
+                extraBadge === 'Handmade' ? 'bg-coastal-900 text-sand-100' :
+                extraBadge === 'New' ? 'bg-sage-700 text-white' :
+                extraBadge === 'Best Seller' ? 'bg-amber-600 text-white' : 'bg-driftwood-800 text-white'
               )}
+              style={{ borderRadius: 'var(--radius-badge)' }}
             >
-              {badge}
+              {extraBadge}
             </span>
-          ))}
+          )}
         </div>
 
-        {/* Wishlist Button */}
         <button
           onClick={handleWishlist}
-          className={cn(
-            "absolute top-3 right-3 z-10 p-2 rounded-full bg-white/90 hover:bg-white text-driftwood-700 shadow-sm transition-all duration-200",
-            isFavorite ? "text-terracotta-500 fill-terracotta-500" : "opacity-0 group-hover:opacity-100"
-          )}
+          className="absolute top-3 right-3 z-10 p-2 rounded-full bg-white/90 hover:bg-white text-driftwood-700 shadow-sm"
           aria-label={isFavorite ? "Remove from wishlist" : "Add to wishlist"}
         >
           <Heart className={cn("w-4 h-4", isFavorite && "fill-terracotta-500 text-terracotta-500")} />
         </button>
-
-        {/* Quick Action Overlay on Desktop */}
-        <div className={cn(
-          "absolute inset-x-3 bottom-3 z-10 hidden sm:flex items-center gap-2 transition-all duration-300",
-          isHovered ? "opacity-100 translate-y-0" : "opacity-0 translate-y-3 pointer-events-none"
-        )}>
-          <button
-            onClick={handleQuickView}
-            className="flex-1 bg-white/95 hover:bg-white text-driftwood-900 font-semibold text-xs py-2.5 px-3 rounded-xl shadow-md border border-sand-200 flex items-center justify-center gap-1.5 transition"
-          >
-            <Eye className="w-3.5 h-3.5" />
-            <span>Quick View</span>
-          </button>
-          
-          <button
-            onClick={handleQuickAdd}
-            className={cn(
-              "p-2.5 rounded-xl text-white font-semibold text-xs shadow-md flex items-center justify-center transition",
-              added ? "bg-emerald-600" : "bg-coastal-800 hover:bg-coastal-900"
-            )}
-            title="Quick Add to Cart"
-          >
-            {added ? <Check className="w-4 h-4" /> : <ShoppingBag className="w-4 h-4" />}
-          </button>
-        </div>
 
       </div>
 
@@ -146,51 +127,44 @@ export default function ProductCard({ product }: ProductCardProps) {
       <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between">
         <div>
           {/* Category & Origin */}
-          <div className="flex items-center justify-between text-[11px] text-driftwood-500 mb-1">
-            <span className="uppercase tracking-wider font-semibold text-sand-600">
-              {product.category}
-            </span>
-            {product.rating > 0 && (
-              <div className="flex items-center gap-1 text-amber-500">
-                <Star className="w-3 h-3 fill-amber-400" />
-                <span className="font-semibold text-driftwood-700">{product.rating}</span>
-              </div>
-            )}
-          </div>
+          {themeConfig.productCard.showCategory && (
+            <p className="text-xs text-driftwood-500 mb-1">
+              {product.subcategory || product.category}
+            </p>
+          )}
 
-          {/* Title */}
-          <Link href={`/shop/${product.slug}`} className="block group/title">
-            <h3 className="font-serif text-base sm:text-lg font-semibold text-driftwood-950 group-hover/title:text-coastal-700 transition line-clamp-1">
+          <Link href={`/shop/${encodeURIComponent(product.slug)}`} className="block group/title">
+            <h3 className="font-serif text-base font-semibold text-driftwood-950 group-hover/title:text-coastal-700 transition line-clamp-2">
               {product.name}
             </h3>
           </Link>
-
-          {/* Short description */}
-          <p className="text-xs text-driftwood-500 mt-1 line-clamp-2 leading-relaxed">
-            {product.shortDescription || product.description}
-          </p>
         </div>
 
         {/* Price & Mobile Add Button */}
         <div className="pt-3 mt-3 border-t border-sand-100 flex items-center justify-between gap-2">
-          <div className="flex items-baseline gap-2">
+          <div className="flex items-baseline gap-2 flex-wrap">
             <span className="text-base sm:text-lg font-bold text-coastal-950">
-              {formatZAR(product.price)}
+              {priceStartsFrom(product) ? `From ${formatZAR(product.price)}` : formatZAR(product.price)}
             </span>
+            {onSale && (
+              <span className="text-sm text-driftwood-500 line-through">
+                {formatZAR(product.originalPrice!)}
+              </span>
+            )}
           </div>
 
-          {/* Mobile Quick Add / WhatsApp button */}
-          <div className="flex items-center gap-1 sm:hidden">
-            <button
-              onClick={handleQuickAdd}
-              className={cn(
-                "p-2 rounded-lg text-white text-xs font-semibold shadow-sm transition",
-                added ? "bg-emerald-600" : "bg-coastal-800"
-              )}
-            >
-              {added ? <Check className="w-4 h-4" /> : <ShoppingBag className="w-4 h-4" />}
-            </button>
-          </div>
+          <button
+            onClick={handleQuickAdd}
+            className={cn(
+              "inline-flex items-center gap-1 px-2.5 py-1.5 text-white text-xs font-semibold shadow-sm transition flex-shrink-0",
+              added ? "bg-emerald-600" : "bg-coastal-800 hover:bg-coastal-900"
+            )}
+            style={{ borderRadius: 'var(--radius-button)' }}
+            aria-label={product.variants && product.variants.length > 0 ? "Choose options" : "Add to cart"}
+          >
+            {added ? <Check className="w-3.5 h-3.5" /> : <ShoppingBag className="w-3.5 h-3.5" />}
+            <span>{added ? 'Added' : 'Add'}</span>
+          </button>
         </div>
       </div>
 

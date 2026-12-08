@@ -7,15 +7,15 @@ import { stores } from '@/data/stores';
 
 export default function StoreLocationsPreview() {
   return (
-    <section className="py-16 sm:py-24 bg-white border-b border-sand-200">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <section className="py-12 sm:py-16 bg-white border-b border-sand-200">
+      <div className="theme-container">
         
         <div className="flex flex-col md:flex-row md:items-end justify-between mb-10 gap-4">
           <div>
             <span className="text-xs uppercase tracking-[0.2em] font-semibold text-sand-600">
               Shop Online or Visit Us
             </span>
-            <h2 className="font-serif text-3xl sm:text-4xl font-bold text-driftwood-950 mt-1">
+            <h2 className="heading-support font-serif text-xl sm:text-2xl text-driftwood-950 mt-1">
               Our Stores in the Overberg
             </h2>
             <p className="text-xs sm:text-sm text-driftwood-600 mt-2 max-w-2xl">
@@ -51,7 +51,7 @@ export default function StoreLocationsPreview() {
 
               <div className="sm:col-span-7 p-6 flex flex-col justify-between space-y-4">
                 <div className="space-y-3">
-                  <h3 className="font-serif text-xl font-bold text-driftwood-950">
+                  <h3 className="heading-support font-serif text-lg text-driftwood-950">
                     {store.name}
                   </h3>
                   <p className="text-xs text-driftwood-500">

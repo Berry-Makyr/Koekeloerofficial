@@ -3,8 +3,6 @@ import CategoryGrid from '@/components/home/CategoryGrid';
 import FeaturedTabs from '@/components/home/FeaturedTabs';
 import BrandStorySection from '@/components/home/BrandStorySection';
 import StoreLocationsPreview from '@/components/home/StoreLocationsPreview';
-import InstagramLookbook from '@/components/home/InstagramLookbook';
-import TestimonialsSection from '@/components/home/TestimonialsSection';
 
 export default function HomePage() {
   return (
@@ -23,12 +21,6 @@ export default function HomePage() {
 
       {/* 6. Western Cape Store Locations */}
       <StoreLocationsPreview />
-
-      {/* 7. Social Media Lookbook */}
-      <InstagramLookbook />
-
-      {/* 8. Testimonials & Customer Reviews */}
-      <TestimonialsSection />
     </div>
   );
 }

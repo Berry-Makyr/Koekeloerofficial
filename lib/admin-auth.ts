@@ -1,13 +1,15 @@
-import bcrypt from 'bcryptjs';
 import { SignJWT, jwtVerify } from 'jose';
 import { cookies } from 'next/headers';
 import prisma from './prisma';
 import { UserRole, UserStatus } from '@prisma/client';
+import { resolveJwtSecret } from './security';
 
 // Same secret the edge middleware can read. A separate admin secret
 // signs a token the admin page then rejects as expired.
-const ADMIN_JWT_SECRET = new TextEncoder().encode(
-  process.env.JWT_SECRET || 'koekeloer_admin_dev_only_secret_change_me'
+const ADMIN_JWT_SECRET = resolveJwtSecret(
+  process.env.JWT_SECRET,
+  'JWT_SECRET',
+  'koekeloer_admin_dev_only_secret_change_me'
 );
 
 const ADMIN_SESSION_COOKIE_NAME = 'kkl_admin_session';
@@ -20,11 +22,9 @@ export interface AdminSessionPayload {
   name: string;
 }
 
-// Fallback seed admin credentials for initial setup before DB connection is configured
+// Fallback seed admin — only used in development when DB is unavailable
 export const DEFAULT_ADMIN_CONFIG = {
   email: process.env.ADMIN_DEFAULT_EMAIL || 'admin@koekeloer.co.za',
-  // Password hash for: KoekeloerAdmin2026!
-  passwordHash: '$2a$12$Nq/V9qYjN4mR76pFnSg68.o3g8Tj7i17U4Cg7L7Yh0mS7Zp8qM4uW',
   name: 'Koekeloer Administrator',
   role: 'SUPER_ADMIN' as const,
 };
@@ -60,7 +60,10 @@ export async function getCurrentAdmin() {
     const session = await verifyAdminSessionToken(token);
     if (!session || !session.adminId) return null;
 
-    // Check database if available
+    const isStaffRole = (role: string) =>
+      role === UserRole.STAFF || role === UserRole.ADMIN || role === UserRole.SUPER_ADMIN;
+
+    // Check database if available — suspended/demoted users must not keep access
     try {
       const user = await prisma.user.findUnique({
         where: { id: session.adminId },
@@ -74,29 +77,55 @@ export async function getCurrentAdmin() {
         },
       });
 
-      if (user && user.status === UserStatus.ACTIVE && (user.role === UserRole.STAFF || user.role === UserRole.ADMIN || user.role === UserRole.SUPER_ADMIN)) {
+      if (user) {
+        if (user.status === UserStatus.ACTIVE && isStaffRole(user.role)) {
+          return {
+            id: user.id,
+            email: user.email,
+            name: `${user.firstName} ${user.lastName}`,
+            role: user.role as 'STAFF' | 'ADMIN' | 'SUPER_ADMIN',
+          };
+        }
+        // Account exists but is suspended or no longer staff — invalidate session use
+        return null;
+      }
+
+      // No DB row: allow only the explicit seed admin id outside production
+      const isProd =
+        process.env.NODE_ENV === 'production' || process.env.VERCEL_ENV === 'production';
+      if (
+        !isProd &&
+        session.adminId === 'seed-super-admin' &&
+        isStaffRole(session.role)
+      ) {
         return {
-          id: user.id,
-          email: user.email,
-          name: `${user.firstName} ${user.lastName}`,
-          role: user.role,
+          id: session.adminId,
+          email: session.email,
+          name: session.name,
+          role: session.role,
         };
       }
+
+      return null;
     } catch {
-      // If DB is unreachable, validate session token payload
+      // Fail closed in production — JWT role must not override DB demotion/suspension during outages.
+      // Dev seed admin may still rely on JWT when DB is down.
+      const isProd =
+        process.env.NODE_ENV === 'production' || process.env.VERCEL_ENV === 'production';
+      if (isProd) {
+        console.error('getCurrentAdmin DB unreachable — denying admin session (fail closed)');
+        return null;
+      }
+      if (isStaffRole(session.role)) {
+        return {
+          id: session.adminId,
+          email: session.email,
+          name: session.name,
+          role: session.role,
+        };
+      }
+      return null;
     }
-
-    // If session matches fallback admin or valid JWT payload
-    if (session.role === 'ADMIN' || session.role === 'SUPER_ADMIN' || session.role === 'STAFF') {
-      return {
-        id: session.adminId,
-        email: session.email,
-        name: session.name,
-        role: session.role,
-      };
-    }
-
-    return null;
   } catch (error) {
     console.error('Error fetching current admin:', error);
     return null;
@@ -122,7 +151,7 @@ export async function setAdminSessionCookie(token: string) {
   cookieStore.set(ADMIN_SESSION_COOKIE_NAME, token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax',
+    sameSite: 'strict',
     maxAge: ADMIN_SESSION_DURATION,
     path: '/',
   });
@@ -133,7 +162,7 @@ export async function clearAdminSessionCookie() {
   cookieStore.set(ADMIN_SESSION_COOKIE_NAME, '', {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax',
+    sameSite: 'strict',
     maxAge: 0,
     path: '/',
   });

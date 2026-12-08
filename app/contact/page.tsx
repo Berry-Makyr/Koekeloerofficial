@@ -8,12 +8,14 @@ import {
   MapPin, 
   Clock, 
   Send, 
-  CheckCircle2, 
   Sparkles 
 } from 'lucide-react';
-import { stores } from '@/data/stores';
+import { PRIMARY_STORE, formatStoreAddress, formatStoreHoursLines } from '@/lib/store-info';
+import { useStoreLocations } from '@/lib/use-store-locations';
 
 export default function ContactPage() {
+  const stores = useStoreLocations();
+  const primary = stores[0] || PRIMARY_STORE;
   const [formData, setFormData] = useState({
     name: '',
     email: '',
@@ -21,13 +23,14 @@ export default function ContactPage() {
     subject: 'General Inquiry',
     message: '',
   });
-  const [submitted, setSubmitted] = useState(false);
-
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmitted(true);
-    setFormData({ name: '', email: '', phone: '', subject: 'General Inquiry', message: '' });
-    setTimeout(() => setSubmitted(false), 6000);
+    // No contact API yet — open the user's mail client with a prefilled message
+    const subject = encodeURIComponent(`[Koekeloer] ${formData.subject}`);
+    const body = encodeURIComponent(
+      `Name: ${formData.name}\nEmail: ${formData.email}\nPhone: ${formData.phone || 'not provided'}\n\n${formData.message}`
+    );
+    window.location.href = `mailto:${primary.email}?subject=${subject}&body=${body}`;
   };
 
   return (
@@ -56,16 +59,11 @@ export default function ContactPage() {
               Send Us a Message
             </h2>
 
-            {submitted ? (
-              <div className="p-8 text-center space-y-3 bg-emerald-50 rounded-2xl border border-emerald-200">
-                <CheckCircle2 className="w-12 h-12 text-emerald-600 mx-auto" />
-                <h3 className="font-serif text-lg font-bold text-emerald-950">Message Sent Successfully!</h3>
-                <p className="text-xs text-emerald-800">
-                  Thank you very much for reaching out. Our team at Great White Junction Gansbaai will get back to you shortly.
-                </p>
-              </div>
-            ) : (
               <form onSubmit={handleSubmit} className="space-y-4 text-xs">
+                <p className="text-[11px] text-driftwood-500 bg-sand-50 border border-sand-200 rounded-xl p-3">
+                  This opens your email app to send us a message directly. Prefer WhatsApp? Use the
+                  contact details on the right.
+                </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block font-semibold text-driftwood-700 mb-1">Your Name *</label>
@@ -138,7 +136,6 @@ export default function ContactPage() {
                   <span>Send Message</span>
                 </button>
               </form>
-            )}
           </div>
 
           {/* Right: Quick Direct Channels */}
@@ -154,20 +151,20 @@ export default function ContactPage() {
                 Want a fast response with live photos or video walk-arounds of furniture & clothing items in our Gansbaai store?
               </p>
               <a
-                href="https://wa.me/27787030250?text=Hi%20Koekeloer%20Team!%20I'm%20reaching%20out%20via%20your%20website%20contact%20page."
+                href={`https://wa.me/${primary.whatsapp}?text=${encodeURIComponent("Hi Koekeloer Team! I'm reaching out via your website contact page.")}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-2 bg-white text-emerald-950 font-bold text-xs px-5 py-3 rounded-xl shadow-sm hover:bg-emerald-50 transition"
               >
                 <Phone className="w-4 h-4 text-emerald-700" />
-                <span>Chat on WhatsApp (+27 78 703 0250)</span>
+                <span>Chat on WhatsApp ({primary.phone})</span>
               </a>
             </div>
 
             {/* Main Office Info */}
             <div className="bg-white rounded-3xl p-6 sm:p-8 border border-sand-200 shadow-soft space-y-4 text-xs text-driftwood-700">
               <h3 className="font-serif text-base font-bold text-driftwood-950 pb-2 border-b border-sand-100">
-                Gansbaai Headquarters & Flagship
+                {primary.town} Headquarters & Flagship
               </h3>
 
               <div className="space-y-3">
@@ -175,7 +172,7 @@ export default function ContactPage() {
                   <MapPin className="w-4 h-4 text-coastal-700 flex-shrink-0 mt-0.5" />
                   <div>
                     <strong className="text-driftwood-950 block">Address:</strong>
-                    <span>Shop 2, Great White Junction, Main Road, Gansbaai, 7220</span>
+                    <span>{formatStoreAddress(primary)}</span>
                   </div>
                 </div>
 
@@ -183,7 +180,7 @@ export default function ContactPage() {
                   <Phone className="w-4 h-4 text-coastal-700 flex-shrink-0 mt-0.5" />
                   <div>
                     <strong className="text-driftwood-950 block">Telephone:</strong>
-                    <span>+27 (0)78 703 0250</span>
+                    <span>{primary.phone}</span>
                   </div>
                 </div>
 
@@ -191,7 +188,7 @@ export default function ContactPage() {
                   <Mail className="w-4 h-4 text-coastal-700 flex-shrink-0 mt-0.5" />
                   <div>
                     <strong className="text-driftwood-950 block">Email:</strong>
-                    <span>info@koekeloer.co.za</span>
+                    <span>{primary.email}</span>
                   </div>
                 </div>
 
@@ -199,8 +196,9 @@ export default function ContactPage() {
                   <Clock className="w-4 h-4 text-coastal-700 flex-shrink-0 mt-0.5" />
                   <div>
                     <strong className="text-driftwood-950 block">Operating Hours:</strong>
-                    <p>Mon - Fri: 08:30 – 17:00</p>
-                    <p>Sat: 08:30 – 14:00 | Sun: 09:00 – 13:00</p>
+                    {formatStoreHoursLines(primary).map((line) => (
+                      <p key={line}>{line}</p>
+                    ))}
                   </div>
                 </div>
               </div>
