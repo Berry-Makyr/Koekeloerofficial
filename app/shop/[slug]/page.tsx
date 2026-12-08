@@ -1,3 +1,4 @@
+import { notFound } from 'next/navigation';
 import ProductDetailView from '@/components/product/ProductDetailView';
 import { getStorefrontProductBySlugOrId } from '@/lib/catalog-db';
 
@@ -27,5 +28,6 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 export default async function ProductPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const product = await getStorefrontProductBySlugOrId(slug);
-  return <ProductDetailView slug={slug} initialProduct={product ?? undefined} />;
+  if (!product) notFound();
+  return <ProductDetailView slug={slug} initialProduct={product} />;
 }

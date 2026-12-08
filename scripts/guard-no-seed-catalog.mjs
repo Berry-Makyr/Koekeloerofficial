@@ -4,6 +4,31 @@ import path from 'path';
 const ROOTS = ['app', 'components', 'context', 'lib'];
 const IMPORT_PATTERN = /from\s+['"](?:@\/data\/products|(?:\.\.\/)+data\/products)['"]/;
 
+const LIFECYCLE_SCRIPTS = [
+  'preinstall',
+  'install',
+  'postinstall',
+  'prebuild',
+  'build',
+  'postbuild',
+  'start',
+  'prestart',
+];
+const CATALOGUE_MUTATION = /seed-catalog|seed-user-products|import-oct|import-sept|apply-live-catalogue|apply-catalogue-copy|clear-catalog/;
+
+export function findCatalogueMutationsInBuild(root = process.cwd()) {
+  const pkgPath = path.join(root, 'package.json');
+  if (!fs.existsSync(pkgPath)) return ['package.json missing'];
+  const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+  const scripts = pkg.scripts || {};
+  const hits = [];
+  for (const name of LIFECYCLE_SCRIPTS) {
+    const command = String(scripts[name] || '');
+    if (CATALOGUE_MUTATION.test(command)) hits.push(`${name}: ${command}`);
+  }
+  return hits;
+}
+
 export function findSeedCatalogImports(root = process.cwd()) {
   const hits = [];
 
@@ -56,6 +81,17 @@ if (missing.length) {
       'Refusing to build: this is not the full Koekeloer storefront.',
       'Deploying without these files would put the older site back online.',
       ...missing.map((file) => `  ${file}`),
+    ].join('\n')
+  );
+}
+
+const mutations = findCatalogueMutationsInBuild();
+if (mutations.length) {
+  throw new Error(
+    [
+      'Refusing to build: a deploy script would rewrite the product catalogue.',
+      'Listings are not created or changed during install or build.',
+      ...mutations.map((line) => `  ${line}`),
     ].join('\n')
   );
 }

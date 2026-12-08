@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { findSeedCatalogImports } from '../scripts/guard-no-seed-catalog.mjs';
+import { findCatalogueMutationsInBuild, findSeedCatalogImports } from '../scripts/guard-no-seed-catalog.mjs';
 import { isSeedCatalogProduct, onlyDatabaseProducts } from '../lib/storefront-catalog.ts';
 
 test('storefront code does not import the seed catalogue', () => {
   assert.deepEqual(findSeedCatalogImports(), []);
+});
+
+test('install and build do not create or rewrite listings', () => {
+  assert.deepEqual(findCatalogueMutationsInBuild(), []);
 });
 
 test('seed catalogue rows are dropped before they can be shown', () => {

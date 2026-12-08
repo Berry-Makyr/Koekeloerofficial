@@ -501,7 +501,12 @@ export function ShopProvider({
         }
 
         const savedCoupon = localStorage.getItem('koekeloer_coupon');
-        if (savedCoupon && !cancelled) setActiveCoupon(savedCoupon);
+        const savedCouponCode = savedCoupon?.trim().toUpperCase() || '';
+        if (savedCouponCode && COUPON_CODES[savedCouponCode] && !cancelled) {
+          setActiveCoupon(savedCouponCode);
+        } else if (savedCoupon) {
+          localStorage.removeItem('koekeloer_coupon');
+        }
       } catch (e) {
         console.error('Error hydrating store', e);
         if (!cancelled) {
