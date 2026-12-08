@@ -3,6 +3,7 @@ import prisma from '@/lib/prisma';
 import { requireAdminAuth } from '@/lib/admin-auth';
 import { ProductCreateSchema } from '@/lib/validators';
 import { createAuditLog } from '@/lib/audit';
+import { mapDbProductToStorefront } from '@/lib/map-product';
 
 export async function GET(req: NextRequest) {
   try {
@@ -49,7 +50,7 @@ export async function GET(req: NextRequest) {
       orderBy: { createdAt: 'desc' },
     });
 
-    return NextResponse.json({ products });
+    return NextResponse.json({ products: products.map(mapDbProductToStorefront) });
   } catch (error) {
     console.error('Error fetching products:', error);
     return NextResponse.json({ error: 'Failed to fetch products' }, { status: 500 });

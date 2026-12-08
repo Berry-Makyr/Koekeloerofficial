@@ -5,6 +5,7 @@ export interface Product {
   category: string;
   categorySlug: string;
   subcategory?: string;
+  subcategorySlug?: string;
   price: number;
   originalPrice?: number;
   rating: number;

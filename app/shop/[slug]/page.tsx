@@ -1,21 +1,15 @@
-import { products } from '@/data/products';
 import ProductDetailView from '@/components/product/ProductDetailView';
+import { getStorefrontProductBySlugOrId } from '@/lib/catalog-db';
 
 export const dynamic = 'force-dynamic';
 
-export async function generateStaticParams() {
-  return products.map((product) => ({
-    slug: product.slug,
-  }));
-}
-
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const product = products.find((p) => p.slug === slug);
+  const product = await getStorefrontProductBySlugOrId(slug);
   if (!product) {
     return {
       title: 'Product Details | Koekeloer Gansbaai',
-      description: 'Explore custom artisan coastal decor, handcrafted furniture, and boutique fashion at Koekeloer Gansbaai.',
+      description: 'Explore artisan coastal decor, handcrafted furniture, and gifts at Koekeloer Gansbaai.',
     };
   }
 
@@ -32,7 +26,6 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
 export default async function ProductPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const product = products.find((p) => p.slug === slug);
-
-  return <ProductDetailView slug={slug} initialProduct={product} />;
+  const product = await getStorefrontProductBySlugOrId(slug);
+  return <ProductDetailView slug={slug} initialProduct={product ?? undefined} />;
 }

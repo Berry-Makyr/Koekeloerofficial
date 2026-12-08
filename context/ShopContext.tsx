@@ -3,8 +3,7 @@
 import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
 import { Product, CartItem, Category, SiteContent, HeroSlide, LookbookItem } from '@/types';
 import { FREE_SHIPPING_THRESHOLD, COUPON_CODES } from '@/lib/utils';
-import { products as defaultProducts, defaultSiteContent } from '@/data/products';
-import { categories as defaultCategories } from '@/data/categories';
+import { defaultSiteContent } from '@/data/products';
 
 interface ShopContextType {
   // Products Management
@@ -77,8 +76,8 @@ function getVariantKey(variants?: Record<string, string>): string {
 }
 
 export function ShopProvider({ children }: { children: React.ReactNode }) {
-  const [productsList, setProductsList] = useState<Product[]>(defaultProducts);
-  const [categoriesList, setCategoriesList] = useState<Category[]>(defaultCategories);
+  const [productsList, setProductsList] = useState<Product[]>([]);
+  const [categoriesList, setCategoriesList] = useState<Category[]>([]);
   const [siteContentState, setSiteContentState] = useState<SiteContent>(defaultSiteContent);
 
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -93,35 +92,8 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
   // Hydrate from localStorage
   useEffect(() => {
     try {
-      // Products
-      const savedProducts = localStorage.getItem('koekeloer_custom_products_v10');
-      if (savedProducts) {
-        const parsed = JSON.parse(savedProducts);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setProductsList(parsed);
-        } else {
-          setProductsList(defaultProducts);
-          localStorage.setItem('koekeloer_custom_products_v10', JSON.stringify(defaultProducts));
-        }
-      } else {
-        setProductsList(defaultProducts);
-        localStorage.setItem('koekeloer_custom_products_v10', JSON.stringify(defaultProducts));
-      }
-
-      // Categories
-      const savedCategories = localStorage.getItem('koekeloer_custom_categories_v7');
-      if (savedCategories) {
-        const parsed = JSON.parse(savedCategories);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setCategoriesList(parsed);
-        } else {
-          setCategoriesList(defaultCategories);
-          localStorage.setItem('koekeloer_custom_categories_v7', JSON.stringify(defaultCategories));
-        }
-      } else {
-        setCategoriesList(defaultCategories);
-        localStorage.setItem('koekeloer_custom_categories_v7', JSON.stringify(defaultCategories));
-      }
+      localStorage.removeItem('koekeloer_custom_products_v10');
+      localStorage.removeItem('koekeloer_custom_categories_v7');
 
       // Site Content
       const savedContent = localStorage.getItem('koekeloer_site_content_v9');
@@ -149,27 +121,52 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       console.error('Error hydrating store from localStorage', e);
     }
     setIsHydrated(true);
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const [catalogRes, catRes] = await Promise.all([
+          fetch('/api/products', { cache: 'no-store' }),
+          fetch('/api/categories', { cache: 'no-store' }),
+        ]);
+        if (cancelled) return;
+        if (catalogRes.ok) {
+          const data = await catalogRes.json();
+          if (Array.isArray(data?.products)) setProductsList(data.products);
+        }
+        if (catRes.ok) {
+          const data = await catRes.json();
+          if (Array.isArray(data?.categories)) {
+            setCategoriesList(
+              data.categories.map(
+                (c: {
+                  id: string;
+                  name: string;
+                  slug: string;
+                  description?: string | null;
+                  image?: string | null;
+                  _count?: { products?: number };
+                }) => ({
+                  id: c.id,
+                  name: c.name,
+                  slug: c.slug,
+                  description: c.description || '',
+                  image: c.image || '',
+                  itemCount: c._count?.products ?? 0,
+                })
+              )
+            );
+          }
+        }
+      } catch (e) {
+        console.error('Failed to load catalogue', e);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
-
-  // Sync products to localStorage
-  useEffect(() => {
-    if (!isHydrated) return;
-    try {
-      localStorage.setItem('koekeloer_custom_products_v10', JSON.stringify(productsList));
-    } catch (e) {
-      console.error('Error saving custom products', e);
-    }
-  }, [productsList, isHydrated]);
-
-  // Sync categories to localStorage
-  useEffect(() => {
-    if (!isHydrated) return;
-    try {
-      localStorage.setItem('koekeloer_custom_categories_v7', JSON.stringify(categoriesList));
-    } catch (e) {
-      console.error('Error saving custom categories', e);
-    }
-  }, [categoriesList, isHydrated]);
 
   // Sync site content to localStorage
   useEffect(() => {
@@ -231,12 +228,12 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
   };
 
   const resetProducts = () => {
-    setProductsList(defaultProducts);
-    try {
-      localStorage.setItem('koekeloer_custom_products_v10', JSON.stringify(defaultProducts));
-    } catch (e) {
-      console.error(e);
-    }
+    void fetch('/api/products', { cache: 'no-store' })
+      .then((res) => res.json())
+      .then((data) => {
+        if (Array.isArray(data?.products)) setProductsList(data.products);
+      })
+      .catch((e) => console.error(e));
   };
 
   // Category Management Operations
@@ -255,12 +252,31 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
   };
 
   const resetCategories = () => {
-    setCategoriesList(defaultCategories);
-    try {
-      localStorage.setItem('koekeloer_custom_categories_v7', JSON.stringify(defaultCategories));
-    } catch (e) {
-      console.error(e);
-    }
+    void fetch('/api/categories', { cache: 'no-store' })
+      .then((res) => res.json())
+      .then((data) => {
+        if (!Array.isArray(data?.categories)) return;
+        setCategoriesList(
+          data.categories.map(
+            (c: {
+              id: string;
+              name: string;
+              slug: string;
+              description?: string | null;
+              image?: string | null;
+              _count?: { products?: number };
+            }) => ({
+              id: c.id,
+              name: c.name,
+              slug: c.slug,
+              description: c.description || '',
+              image: c.image || '',
+              itemCount: c._count?.products ?? 0,
+            })
+          )
+        );
+      })
+      .catch((e) => console.error(e));
   };
 
   // Site Content Management Operations
