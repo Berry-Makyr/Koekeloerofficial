@@ -139,7 +139,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
           const data = await catRes.json();
           if (Array.isArray(data?.categories)) {
             setCategoriesList(
-              data.categories.map(
+              data.categories.filter((c: { _count?: { products?: number } }) => (c._count?.products ?? 0) > 0).map(
                 (c: {
                   id: string;
                   name: string;
@@ -259,7 +259,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       .then((data) => {
         if (!Array.isArray(data?.categories)) return;
         setCategoriesList(
-          data.categories.map(
+          data.categories.filter((c: { _count?: { products?: number } }) => (c._count?.products ?? 0) > 0).map(
             (c: {
               id: string;
               name: string;

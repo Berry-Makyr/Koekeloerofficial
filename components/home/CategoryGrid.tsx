@@ -30,6 +30,7 @@ export default function CategoryGrid() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
           {categories.map((category) => {
             const count = products.filter((p) => p.categorySlug === category.slug).length;
+            if (count === 0) return null;
             return (
             <Link
               key={category.id}

@@ -332,6 +332,7 @@ export default function ShopContent() {
                 </li>
                 {categories.map((cat) => {
                   const count = products.filter(p => p.categorySlug === cat.slug).length;
+                  if (count === 0) return null;
                   const subs = selectedCategory === cat.slug ? subcategoriesInUse(cat.slug, products) : [];
                   return (
                     <li key={cat.id}>
@@ -532,7 +533,10 @@ export default function ShopContent() {
                   >
                     All Collections
                   </button>
-                  {categories.map((c) => (
+                  {categories.map((c) => {
+                    const count = products.filter((product) => product.categorySlug === c.slug).length;
+                    if (count === 0) return null;
+                    return (
                     <div key={c.id}>
                       <button
                         onClick={() => {
@@ -563,7 +567,8 @@ export default function ShopContent() {
                         </button>
                       ))}
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
 

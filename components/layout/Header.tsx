@@ -93,7 +93,7 @@ export default function Header() {
 
             {/* Categories Dropdown */}
             <div 
-              className="relative group"
+              className="relative group py-2 -my-2"
               onMouseEnter={() => setDropdownOpen(true)}
               onMouseLeave={() => setDropdownOpen(false)}
             >
@@ -114,7 +114,8 @@ export default function Header() {
 
               {/* Mega Dropdown Menu */}
               {dropdownOpen && (
-                <div className="absolute top-full left-1/2 -translate-x-1/2 w-[720px] max-h-[70vh] overflow-y-auto bg-white rounded-xl shadow-lift border border-sand-200 p-6 grid grid-cols-2 lg:grid-cols-3 gap-3 mt-2 transition animate-in fade-in duration-150">
+                <div className="absolute top-full left-1/2 -translate-x-1/2 z-50 pt-3">
+                <div className="w-[720px] max-h-[70vh] overflow-y-auto bg-white rounded-xl shadow-lift border border-sand-200 p-6 grid grid-cols-2 lg:grid-cols-3 gap-3 transition animate-in fade-in duration-150">
                   <div className="col-span-2 lg:col-span-3 pb-2 border-b border-sand-100 flex items-center justify-between">
                     <span className="text-xs uppercase tracking-wider font-semibold text-sand-700">Browse Departments</span>
                     <Link href="/shop" className="text-xs text-coastal-600 hover:text-coastal-800 font-semibold flex items-center gap-1">
@@ -164,6 +165,7 @@ export default function Header() {
                       <span>Interiors for coastal living — Gansbaai & Struisbaai</span>
                     </div>
                   </div>
+                </div>
                 </div>
               )}
             </div>
