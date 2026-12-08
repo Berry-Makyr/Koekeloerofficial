@@ -1,21 +1,23 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { jwtVerify } from 'jose';
 
-function encodeSecret(envName: string, fallbackDev: string): Uint8Array {
+function encodeSecret(value: string | undefined, label: string, fallbackDev: string): Uint8Array {
   const isProd = process.env.NODE_ENV === 'production';
-  const value = (process.env[envName] || process.env.JWT_SECRET || '').trim();
-  if (isProd && (!value || value.length < 32)) {
-    throw new Error(`[security] ${envName} (or JWT_SECRET) must be set in production`);
+  const secret = (value || '').trim();
+  if (isProd && (!secret || secret.length < 32)) {
+    throw new Error(`[security] ${label} must be set to a strong random secret (32+ chars) in production`);
   }
-  return new TextEncoder().encode(value || fallbackDev);
+  return new TextEncoder().encode(secret || fallbackDev);
 }
 
 const CUSTOMER_JWT_SECRET = encodeSecret(
+  process.env.JWT_SECRET,
   'JWT_SECRET',
   'koekeloer_customer_dev_only_secret_change_me'
 );
 
 const ADMIN_JWT_SECRET = encodeSecret(
+  process.env.ADMIN_JWT_SECRET || process.env.JWT_SECRET,
   'ADMIN_JWT_SECRET',
   'koekeloer_admin_dev_only_secret_change_me'
 );
@@ -124,7 +126,15 @@ export async function middleware(req: NextRequest) {
       const adminLoginUrl = new URL('/admin/login', req.url);
       adminLoginUrl.searchParams.set('redirect', pathname);
       adminLoginUrl.searchParams.set('error', 'session_expired');
-      return withAdminSecurityHeaders(NextResponse.redirect(adminLoginUrl));
+      const response = NextResponse.redirect(adminLoginUrl);
+      response.cookies.set('kkl_admin_session', '', {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'strict',
+        path: '/',
+        maxAge: 0,
+      });
+      return withAdminSecurityHeaders(response);
     }
 
     return withAdminSecurityHeaders(NextResponse.next());
