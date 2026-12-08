@@ -4,8 +4,10 @@ import { cookies } from 'next/headers';
 import prisma from './prisma';
 import { UserRole, UserStatus } from '@prisma/client';
 
+// Same secret the edge middleware can read. A separate admin secret
+// signs a token the admin page then rejects as expired.
 const ADMIN_JWT_SECRET = new TextEncoder().encode(
-  process.env.ADMIN_JWT_SECRET || process.env.JWT_SECRET || 'koekeloer_admin_secure_secret_key_2026'
+  process.env.JWT_SECRET || 'koekeloer_admin_dev_only_secret_change_me'
 );
 
 const ADMIN_SESSION_COOKIE_NAME = 'kkl_admin_session';

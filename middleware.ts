@@ -16,9 +16,11 @@ const CUSTOMER_JWT_SECRET = encodeSecret(
   'koekeloer_customer_dev_only_secret_change_me'
 );
 
+// Must be JWT_SECRET. The edge check cannot see a separate admin secret,
+// and a mismatch makes a valid login look expired.
 const ADMIN_JWT_SECRET = encodeSecret(
-  process.env.ADMIN_JWT_SECRET || process.env.JWT_SECRET,
-  'ADMIN_JWT_SECRET',
+  process.env.JWT_SECRET,
+  'JWT_SECRET',
   'koekeloer_admin_dev_only_secret_change_me'
 );
 
