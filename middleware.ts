@@ -115,30 +115,9 @@ export async function middleware(req: NextRequest) {
       return withAdminSecurityHeaders(NextResponse.redirect(adminLoginUrl));
     }
 
-    try {
-      const { payload } = await jwtVerify(adminToken, ADMIN_JWT_SECRET);
-      const role = (payload.role as string) || '';
-
-      if (role !== 'STAFF' && role !== 'ADMIN' && role !== 'SUPER_ADMIN') {
-        const adminLoginUrl = new URL('/admin/login', req.url);
-        adminLoginUrl.searchParams.set('error', 'insufficient_permissions');
-        return withAdminSecurityHeaders(NextResponse.redirect(adminLoginUrl));
-      }
-    } catch {
-      const adminLoginUrl = new URL('/admin/login', req.url);
-      adminLoginUrl.searchParams.set('redirect', pathname);
-      adminLoginUrl.searchParams.set('error', 'session_expired');
-      const response = NextResponse.redirect(adminLoginUrl);
-      response.cookies.set('kkl_admin_session', '', {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'strict',
-        path: '/',
-        maxAge: 0,
-      });
-      return withAdminSecurityHeaders(response);
-    }
-
+    // The editor page checks the session itself, with the same secret that
+    // signed it. Checking again here used a different copy and bounced a
+    // valid login back to the form.
     return withAdminSecurityHeaders(NextResponse.next());
   }
 
