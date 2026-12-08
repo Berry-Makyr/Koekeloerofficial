@@ -22,7 +22,7 @@ export type ShopOrderItem = {
   rating?: number;
   variants?: {
     type: string;
-    options: { label: string }[];
+    options: Array<string | { label: string }>;
   }[] | null;
 };
 
@@ -132,7 +132,9 @@ export function productSizeScore(item: ShopOrderItem): { tier: number; value: nu
   const texts = [item.dimensions || '', item.name];
   for (const variant of item.variants ?? []) {
     if (variant.type !== 'size') continue;
-    for (const option of variant.options) texts.push(option.label);
+    for (const option of variant.options) {
+      texts.push(typeof option === 'string' ? option : option.label);
+    }
   }
 
   let centimetres = 0;
